@@ -1,0 +1,38 @@
+// Prisma schema. This file defines the persistent data model (the question bank).
+// Live game state (players, buzzes, scores during a game) is NOT here — it lives
+// in server memory while a session runs. Only durable data belongs in the DB.
+//
+// Provider is sqlite for now. Switching to Postgres later = change `provider`
+// and DATABASE_URL only; the models below stay the same.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// A board column grouping questions.
+model Category {
+  id        String     @id @default(cuid())
+  name      String
+  order     Int        @default(0)
+  questions Question[]
+  createdAt DateTime   @default(now())
+}
+
+// A single clue. `answer` is only ever sent to the host client.
+model Question {
+  id            String   @id @default(cuid())
+  category      Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  categoryId    String
+  type          String   // "text" | "image" | "audio" | "video" (validated in app layer)
+  prompt        String
+  mediaUrl      String?
+  answer        String
+  value         Int
+  isDailyDouble Boolean  @default(false)
+  createdAt     DateTime @default(now())
+}

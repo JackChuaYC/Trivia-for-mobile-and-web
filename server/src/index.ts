@@ -1,0 +1,53 @@
+/**
+ * Server entry point.
+ *
+ * Two servers share one HTTP listener:
+ *  - Express handles plain HTTP (REST API: question bank, host auth) — added in Phase 2.
+ *  - Socket.IO handles the live session over WebSockets — fleshed out in Phases 3-5.
+ *
+ * Phase 1 wires both up with a health check and a connection log, so we can prove
+ * the stack runs end to end before building features.
+ */
+import { createServer } from "node:http";
+import express from "express";
+import cors from "cors";
+import { Server as SocketIOServer } from "socket.io";
+import type {
+  ClientToServerEvents,
+  ServerToClientEvents,
+  SocketData,
+} from "@jackpardy/shared";
+import { config } from "./config.js";
+
+const app = express();
+app.use(cors({ origin: config.clientOrigins }));
+app.use(express.json());
+
+// Health check: used to confirm the server is up (and later by deploy platforms).
+app.get("/api/health", (_req, res) => {
+  res.json({ status: "ok", mode: "jackpardy" });
+});
+
+const httpServer = createServer(app);
+
+// Socket.IO is generic over our shared event maps, so every emit/on is type-checked.
+const io = new SocketIOServer<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  Record<string, never>,
+  SocketData
+>(httpServer, {
+  cors: { origin: config.clientOrigins },
+});
+
+io.on("connection", (socket) => {
+  console.log(`[socket] connected: ${socket.id}`);
+  socket.on("disconnect", (reason) => {
+    console.log(`[socket] disconnected: ${socket.id} (${reason})`);
+  });
+});
+
+httpServer.listen(config.port, () => {
+  console.log(`[server] listening on http://localhost:${config.port}`);
+  console.log(`[server] allowed client origins: ${config.clientOrigins.join(", ")}`);
+});
