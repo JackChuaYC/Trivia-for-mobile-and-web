@@ -1,3 +1,7 @@
+# Background
+
+Created using kiro.dev to learn agentic software development and learn advanced web development while creating a passion project.
+
 # Jackpardy
 
 A real-time trivia-night web app for playing with friends. The host manages a
