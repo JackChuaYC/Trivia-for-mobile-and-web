@@ -53,6 +53,11 @@ export function useSession() {
       emitAck<{ roomCode: string }>("host:createSession", { hostToken }),
     []
   );
+  const resumeSession = useCallback(
+    (hostToken: string, roomCode: string) =>
+      emitAck<{ roomCode: string }>("host:resumeSession", { hostToken, roomCode }),
+    []
+  );
   const startGame = useCallback(
     (hostToken: string) => emitAck("host:start", { hostToken }),
     []
@@ -96,6 +101,36 @@ export function useSession() {
     []
   );
 
+  // ---- Buzzer ----
+  const armBuzzer = useCallback(
+    (hostToken: string) => emitAck("host:armBuzzer", { hostToken }),
+    []
+  );
+  const resetBuzzer = useCallback(
+    (hostToken: string) => emitAck("host:resetBuzzer", { hostToken }),
+    []
+  );
+  const reopenBuzzer = useCallback(
+    (hostToken: string) => emitAck("host:reopenBuzzer", { hostToken }),
+    []
+  );
+  const buzz = useCallback(
+    () =>
+      new Promise<Ack<{ winner: boolean }>>((resolve) => {
+        // player:buzz takes only an ack (no payload).
+        (socket as unknown as {
+          emit: (e: string, cb: (res: Ack<{ winner: boolean }>) => void) => void;
+        }).emit("player:buzz", resolve);
+      }),
+    []
+  );
+
+  // ---- Board display ----
+  const joinBoard = useCallback(
+    (roomCode: string) => emitAck("board:join", { roomCode }),
+    []
+  );
+
   return {
     snapshot,
     closedReason,
@@ -103,6 +138,7 @@ export function useSession() {
     clearClosed: () => setClosedReason(null),
     // host
     createSession,
+    resumeSession,
     startGame,
     closeSession,
     assignTeam,
@@ -113,5 +149,12 @@ export function useSession() {
     joinSession,
     createTeam,
     joinTeam,
+    // buzzer
+    armBuzzer,
+    resetBuzzer,
+    reopenBuzzer,
+    buzz,
+    // board
+    joinBoard,
   };
 }

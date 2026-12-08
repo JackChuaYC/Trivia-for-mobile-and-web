@@ -30,8 +30,12 @@ type AppSocket = Socket<
 /** Broadcast the current state to everyone in the session's room. Players each get
  *  their own snapshot carrying their youId; the host gets a plain snapshot. */
 function broadcast(io: IO, session: GameSession): void {
-  // Host (and any non-player sockets) get a snapshot with no youId.
+  // Everyone in the room gets the public snapshot (winner shown, full order hidden).
   io.to(session.roomCode).emit("session:update", session.snapshot());
+  // The host additionally gets a snapshot that includes the full buzz order.
+  if (session.hostSocketId) {
+    io.to(session.hostSocketId).emit("session:update", session.snapshot({ isHost: true }));
+  }
 }
 
 export function registerSessionHandlers(io: IO, socket: AppSocket): void {
@@ -42,6 +46,26 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
       return;
     }
     const session = sessionStore.create();
+    session.hostSocketId = socket.id;
+    socket.data.role = "host";
+    socket.data.roomCode = session.roomCode;
+    void socket.join(session.roomCode);
+    ack({ ok: true, roomCode: session.roomCode });
+    broadcast(io, session);
+  });
+
+  // ---- Host: resume an existing session (after a refresh/reconnect) ----
+  socket.on("host:resumeSession", ({ hostToken, roomCode }, ack) => {
+    if (!verifyHostToken(hostToken)) {
+      ack({ ok: false, message: "Invalid host token" });
+      return;
+    }
+    const session = sessionStore.get(roomCode);
+    if (!session) {
+      ack({ ok: false, message: "That session no longer exists" });
+      return;
+    }
+    // Rebind this new socket as the host of the surviving session.
     session.hostSocketId = socket.id;
     socket.data.role = "host";
     socket.data.roomCode = session.roomCode;
@@ -175,6 +199,64 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     }
     ack({ ok: true });
     broadcast(io, session);
+  });
+
+  // ---- Buzzer: host arms ----
+  socket.on("host:armBuzzer", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    session.armBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Buzzer: host resets to idle ----
+  socket.on("host:resetBuzzer", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Buzzer: host re-opens after a wrong answer (missed player locked out) ----
+  socket.on("host:reopenBuzzer", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    if (!session.reopenBuzzer()) {
+      ack({ ok: false, message: "No one has buzzed yet to re-open" });
+      return;
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Buzzer: a player buzzes ----
+  socket.on("player:buzz", (ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    const result = session.buzz(socket.data.playerId!);
+    if (!result.accepted) {
+      ack({ ok: false, message: "Buzz not accepted" });
+      return;
+    }
+    ack({ ok: true, winner: result.winner });
+    broadcast(io, session);
+  });
+
+  // ---- Board: read-only big-screen display joins by room code ----
+  socket.on("board:join", ({ roomCode }, ack) => {
+    const session = sessionStore.get(roomCode);
+    if (!session) {
+      ack({ ok: false, message: "No session with that room code" });
+      return;
+    }
+    socket.data.role = undefined; // board is a passive observer (not host, not player)
+    socket.data.roomCode = session.roomCode;
+    void socket.join(session.roomCode);
+    ack({ ok: true });
+    // Send the current public snapshot immediately so the board renders at once.
+    socket.emit("session:update", session.snapshot());
   });
 
   // ---- Disconnect: keep seats, drop host presence ----

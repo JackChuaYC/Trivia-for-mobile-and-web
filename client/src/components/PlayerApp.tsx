@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Player } from "@jackpardy/shared";
+import type { Player, BuzzerState, Ack } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
 
 const PLAYER_TOKEN_KEY = "jackpardy.playerToken";
@@ -210,9 +210,11 @@ function Lobby({
         </div>
       </div>
       {started && (
-        <p className="muted" style={{ fontSize: "0.85rem" }}>
-          The game has started. Ask the host if you need a team change.
-        </p>
+        <Buzzer
+          buzzer={snap.buzzer}
+          myId={myId}
+          onBuzz={() => session.buzz()}
+        />
       )}
 
       {!started && (
@@ -278,6 +280,63 @@ function PlayerRow({ player, isYou }: { player: Player; isYou: boolean }) {
         {isYou && <span className="muted"> (you)</span>}
       </span>
       <span className="pill gold">{player.score}</span>
+    </div>
+  );
+}
+
+/**
+ * The player's buzzer. The server decides who's first; this just sends the tap and
+ * reflects the authoritative buzzer state. Vibrates on a successful buzz where supported.
+ */
+function Buzzer({
+  buzzer,
+  myId,
+  onBuzz,
+}: {
+  buzzer: BuzzerState;
+  myId: string | null;
+  onBuzz: () => Promise<Ack<{ winner: boolean }>>;
+}) {
+  const [busy, setBusy] = useState(false);
+
+  const iWon = buzzer.winnerId !== null && buzzer.winnerId === myId;
+  const someoneWon = buzzer.phase === "locked";
+  const lockedOut = myId != null && buzzer.lockedOut.includes(myId);
+  const canBuzz = buzzer.phase === "armed" && !lockedOut && !busy;
+
+  async function handleBuzz() {
+    if (!canBuzz) return;
+    setBusy(true);
+    // Fire-and-feedback: vibrate immediately for perceived instant response.
+    if (navigator.vibrate) navigator.vibrate(60);
+    try {
+      const res = await onBuzz();
+      if (res.ok && res.winner && navigator.vibrate) navigator.vibrate([40, 40, 120]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Decide the big button's label + class from the authoritative state.
+  let label = "Waiting…";
+  let cls = "buzzer waiting";
+  if (buzzer.phase === "armed" && !lockedOut) { label = "BUZZ!"; cls = "buzzer live"; }
+  else if (lockedOut && buzzer.phase === "armed") { label = "Locked out"; cls = "buzzer locked"; }
+  else if (iWon) { label = "You're in!"; cls = "buzzer won"; }
+  else if (someoneWon) { label = "Too late"; cls = "buzzer locked"; }
+
+  return (
+    <div className="card stack" style={{ alignItems: "center" }}>
+      <button
+        type="button"
+        className={cls}
+        onClick={handleBuzz}
+        disabled={!canBuzz}
+        aria-label="Buzzer"
+      >
+        {label}
+      </button>
+      {someoneWon && !iWon && <p className="muted">Someone buzzed first.</p>}
     </div>
   );
 }

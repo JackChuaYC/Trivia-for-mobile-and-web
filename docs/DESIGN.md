@@ -99,6 +99,30 @@ Player phone ─┘                              └─ snapshot() broadcast on 
 origin (so phones on the same wifi work without editing CLIENT_ORIGIN); in production, strict
 allow-list only.
 
+## Buzzer (Phase 4)
+
+Server-authoritative buzzing. The host arms the buzzer; players tap; the **server** stamps
+arrival order and declares one winner. No client timing is trusted.
+
+- **Buzzer phases:** `idle` → `armed` (buzzers live) → `locked` (winner set).
+- `GameSession.buzz(playerId)` appends to a server-side order; the first eligible buzz wins
+  and flips to `locked`. Ineligible buzzes (not armed, locked out, duplicate) are rejected.
+- **Wrong answer (Phase 4, host-driven):** `host:reopenBuzzer` locks out the current winner
+  and re-arms for everyone else. The lockout set persists across re-opens, so repeated wrong
+  answers progressively exclude those who missed. (Phase 5 automates steal-on-wrong.)
+- **Role-aware snapshot:** the full buzz `order` is host-only. Players and the board see only
+  the winner. The host receives its own snapshot (with order) emitted to its socket id.
+- **Phone feedback:** the player buzzer button is a big circular control; it vibrates
+  (`navigator.vibrate`, where supported) on tap and win; iOS ignores vibration harmlessly.
+
+### Three displays
+- **`/host`** — control panel. Buzzer controls (arm/reset/reopen) are here and host-only;
+  shows winner + full order.
+- **`/`** — player: buzzer button + own score. No order, no answers.
+- **`/board?code=XXXX`** — read-only big screen. Joins via `board:join` as a passive observer
+  and renders public state (scores, team totals, buzz banner). No controls, no answers. The
+  board grid + active clue are added in Phase 5.
+
 ## Security note
 
 The `answer` field is only returned by host-authenticated routes. Players (added in

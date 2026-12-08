@@ -167,7 +167,8 @@ function QuestionEditor({
             <label>Default value</label>
             <input
               type="number"
-              min={1}
+              min={100}
+              step={100}
               value={defaultValue}
               onChange={(e) => setDefaultValue(Number(e.target.value))}
             />

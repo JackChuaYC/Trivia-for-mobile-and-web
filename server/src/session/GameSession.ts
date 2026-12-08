@@ -11,7 +11,12 @@
  * which mode it is.
  */
 import crypto from "node:crypto";
-import type { Player, Team, SessionSnapshot } from "@jackpardy/shared";
+import type {
+  Player,
+  Team,
+  SessionSnapshot,
+  BuzzerPhase,
+} from "@jackpardy/shared";
 
 interface InternalPlayer extends Player {
   /** Secret token the client stores to reclaim this seat on reconnect. Never sent to others. */
@@ -28,6 +33,13 @@ export class GameSession {
 
   private players = new Map<string, InternalPlayer>();
   private teams = new Map<string, Team>();
+
+  // ---- Buzzer state ----
+  private buzzerPhase: BuzzerPhase = "idle";
+  /** player ids in server-arrival order for the current round. */
+  private buzzOrder: string[] = [];
+  /** players barred from buzzing this round (e.g. after a wrong answer re-open). */
+  private lockedOut = new Set<string>();
 
   constructor(roomCode: string) {
     this.roomCode = roomCode;
@@ -125,6 +137,57 @@ export class GameSession {
     this.started = true;
   }
 
+  // ---- Buzzer ----
+
+  /** Arm the buzzer for a fresh round: buzzers live, winner + order + lockouts cleared. */
+  armBuzzer(): void {
+    this.buzzerPhase = "armed";
+    this.buzzOrder = [];
+    this.lockedOut.clear();
+  }
+
+  /** Reset to idle: nobody can buzz; clear everything. */
+  resetBuzzer(): void {
+    this.buzzerPhase = "idle";
+    this.buzzOrder = [];
+    this.lockedOut.clear();
+  }
+
+  /**
+   * Re-open buzzing after a wrong answer: the current winner is locked out and the
+   * buzzer re-arms for everyone else. Keeps prior lockouts (so repeated wrong answers
+   * progressively exclude the players who missed). Returns false if there's no winner.
+   */
+  reopenBuzzer(): boolean {
+    const winner = this.buzzOrder[0];
+    if (!winner) return false;
+    this.lockedOut.add(winner);
+    this.buzzerPhase = "armed";
+    this.buzzOrder = [];
+    return true;
+  }
+
+  /**
+   * Register a player's buzz. The SERVER decides order by arrival; the first eligible
+   * buzz of an armed round becomes the winner and locks the buzzer.
+   * Returns { accepted, winner } — accepted=false if not allowed (not armed, locked
+   * out, or already buzzed this round).
+   */
+  buzz(playerId: string): { accepted: boolean; winner: boolean } {
+    if (this.buzzerPhase !== "armed") return { accepted: false, winner: false };
+    if (this.lockedOut.has(playerId)) return { accepted: false, winner: false };
+    if (!this.players.has(playerId)) return { accepted: false, winner: false };
+    if (this.buzzOrder.includes(playerId)) return { accepted: false, winner: false };
+
+    this.buzzOrder.push(playerId);
+    // The first to arrive wins and locks the buzzer.
+    if (this.buzzOrder.length === 1) {
+      this.buzzerPhase = "locked";
+      return { accepted: true, winner: true };
+    }
+    return { accepted: true, winner: false };
+  }
+
   /** True if no players remain connected AND the host is gone (candidate for cleanup). */
   isEmpty(): boolean {
     if (this.hostSocketId) return false;
@@ -134,8 +197,13 @@ export class GameSession {
 
   // ---- Snapshot ----
 
-  /** Public snapshot broadcast to clients. Strips secret tokens and socket ids. */
-  snapshot(forPlayerId?: string): SessionSnapshot {
+  /**
+   * Public snapshot broadcast to clients. Strips secret tokens and socket ids.
+   *
+   * The full buzz `order` is host-only (decision: only the host sees the ordering).
+   * Players and the board get the winner but an empty order list.
+   */
+  snapshot(opts?: { forPlayerId?: string; isHost?: boolean }): SessionSnapshot {
     const players: Player[] = [...this.players.values()].map((p) => ({
       id: p.id,
       name: p.name,
@@ -148,7 +216,13 @@ export class GameSession {
       players,
       teams: [...this.teams.values()],
       started: this.started,
-      youId: forPlayerId,
+      buzzer: {
+        phase: this.buzzerPhase,
+        winnerId: this.buzzOrder[0] ?? null,
+        order: opts?.isHost ? [...this.buzzOrder] : [],
+        lockedOut: [...this.lockedOut],
+      },
+      youId: opts?.forPlayerId,
     };
   }
 }

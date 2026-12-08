@@ -18,6 +18,17 @@ are added later behind a shared `GameMode` abstraction (Strategy pattern).
   if we ever need multiple instances; not now.
 - **Validation:** zod (v4) on the server.
 
+## Three displays (locked)
+The app serves three distinct roles/screens off the same web app:
+1. **Host display** (`/host`): private control panel — question bank, run session, judge
+   answers (sees correct answers + full buzz order), host overrides. Buzz controls are
+   host-only.
+2. **Contestant display** (`/`): each player's phone — buzzer button + their own score/team.
+   Never shows answers or the full buzz order.
+3. **Gameboard display** (`/board?code=XXXX`): read-only big-screen/projector presentation —
+   board grid, active clue (NO answer), scores/leaderboard, buzz results. Public info only;
+   no controls, no answers. Scaffolded in Phase 4, fleshed out in Phase 5 with the board.
+
 ## Architectural principles
 - **Server is authoritative.** Clients render state; the server decides buzz order, scores,
   and turn flow. Never trust client timing for buzzing.
@@ -78,6 +89,20 @@ Based on Dropout's Game Changer "Rulette"/"Rulette 2". Mechanics (for later desi
 - **Reconnect identity:** on first join the server issues a secret token stored in the phone's
   localStorage; reconnecting presents it to reclaim the exact seat + score (anti-hijack). The
   host may still reassign/kick.
+
+## Buzzer & scoring (Phase 4 mechanics + Phase 5 note)
+- Server-authoritative buzzing: host arms the buzzer; server stamps arrival order and picks a
+  single winner. No client timing trusted. First-to-arrive wins; no tie-breaker UI needed.
+- Lockout: once someone wins, others are locked until the host resets/re-opens.
+- Buzz controls are **host-only**; players only see their own buzzer button + result.
+- Phone buzz feedback: button turns red + `navigator.vibrate` where supported (iOS ignores
+  harmlessly) + clear "you buzzed first" / "locked" states.
+- Phase 4 wrong-answer handling is **host-driven**: host re-opens buzzing; the player who
+  missed is locked out of the re-open. Phase 5 makes steal-on-wrong automatic (opens to all,
+  including teammates), per the Jackpardy rules.
+- **Scoring judging UI (full impl, Phase 5):** when a clue has a value, the host gets three
+  options — "Correct (+value)", "Wrong (-value)", and "Correct/Wrong with a custom amount".
+  Phase 4 keeps it to buzzer mechanics + the existing manual +/-/set score controls.
 
 ## Jackpardy (mode 1) rules
 - Board of categories × point values.

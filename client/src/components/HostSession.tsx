@@ -1,8 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import type { Player, Team } from "@jackpardy/shared";
+import type { Player, Team, BuzzerState } from "@jackpardy/shared";
 import { getToken } from "../api.js";
 import { useSession } from "../useSession.js";
+
+// The active room code is persisted so a host refresh can rebind to the live session
+// (same idea as the player's reconnect token, but for the host).
+const HOST_ROOM_KEY = "jackpardy.hostRoom";
 
 /**
  * Host's live session screen. Starts a session, shows the room code + QR for players
@@ -12,7 +16,37 @@ export function HostSession() {
   const s = useSession();
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resuming, setResuming] = useState(true); // true until we've tried to resume
   const hostToken = getToken() ?? "";
+
+  // On mount/connect: if we have a persisted room code, try to resume that session.
+  // This is what lets the host refresh without losing the live session.
+  useEffect(() => {
+    if (roomCode || !s.connected) return;
+    const saved = localStorage.getItem(HOST_ROOM_KEY);
+    if (!saved) {
+      setResuming(false);
+      return;
+    }
+    void s.resumeSession(hostToken, saved).then((res) => {
+      if (res.ok) {
+        setRoomCode(res.roomCode);
+      } else {
+        // Session is gone (closed/expired) — drop the stale code and show "Start".
+        localStorage.removeItem(HOST_ROOM_KEY);
+      }
+      setResuming(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.connected]);
+
+  // If the session gets closed (by anything), forget the persisted room and reset.
+  useEffect(() => {
+    if (s.closedReason) {
+      localStorage.removeItem(HOST_ROOM_KEY);
+      setRoomCode(null);
+    }
+  }, [s.closedReason]);
 
   // The URL players open to join. Points at the default (player) route with the code
   // pre-filled. Uses the host's own origin, so a phone scanning the QR on the same LAN
@@ -24,8 +58,12 @@ export function HostSession() {
   async function start() {
     setError(null);
     const res = await s.createSession(hostToken);
-    if (res.ok) setRoomCode(res.roomCode);
-    else setError(res.message);
+    if (res.ok) {
+      localStorage.setItem(HOST_ROOM_KEY, res.roomCode);
+      setRoomCode(res.roomCode);
+    } else {
+      setError(res.message);
+    }
   }
 
   async function startGame() {
@@ -36,11 +74,24 @@ export function HostSession() {
   async function endSession() {
     if (!confirm("End this session for everyone?")) return;
     const res = await s.closeSession(hostToken);
-    if (res.ok) setRoomCode(null);
-    else setError(res.message);
+    if (res.ok) {
+      localStorage.removeItem(HOST_ROOM_KEY);
+      setRoomCode(null);
+    } else {
+      setError(res.message);
+    }
   }
 
   if (!roomCode) {
+    // While a resume attempt is in flight, don't flash the "Start" screen.
+    if (resuming && localStorage.getItem(HOST_ROOM_KEY)) {
+      return (
+        <div className="card stack">
+          <h2>Live Session</h2>
+          <p className="muted">Reconnecting to your session…</p>
+        </div>
+      );
+    }
     return (
       <div className="card stack">
         <h2>Live Session</h2>
@@ -103,6 +154,84 @@ export function HostSession() {
           />
         </div>
       </div>
+
+      {/* Buzzer control panel (host-only). Only the host arms/resets and sees order. */}
+      {started && snap && (
+        <BuzzerControls
+          buzzer={snap.buzzer}
+          players={snap.players}
+          onArm={() => s.armBuzzer(hostToken)}
+          onReset={() => s.resetBuzzer(hostToken)}
+          onReopen={() => s.reopenBuzzer(hostToken)}
+        />
+      )}
+    </div>
+  );
+}
+
+function BuzzerControls({
+  buzzer,
+  players,
+  onArm,
+  onReset,
+  onReopen,
+}: {
+  buzzer: BuzzerState;
+  players: Player[];
+  onArm: () => void;
+  onReset: () => void;
+  onReopen: () => void;
+}) {
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
+  const winner = buzzer.winnerId ? nameOf(buzzer.winnerId) : null;
+
+  return (
+    <div className="card stack">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Buzzer</h2>
+        <div className="spacer" />
+        <span className="pill">{buzzer.phase}</span>
+      </div>
+
+      <div className="row-wrap">
+        <button className="btn" onClick={onArm}>
+          {buzzer.phase === "idle" ? "Arm buzzer" : "Re-arm (new round)"}
+        </button>
+        <button className="btn secondary" onClick={onReset}>Reset to idle</button>
+        {buzzer.phase === "locked" && (
+          <button className="btn secondary" onClick={onReopen}>
+            Wrong — re-open (lock out {winner})
+          </button>
+        )}
+      </div>
+
+      {buzzer.phase === "locked" && winner && (
+        <div className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+          <span className="pill gold">1st</span>
+          <strong style={{ flex: 1 }}>{winner} buzzed first</strong>
+          <span className="muted" style={{ fontSize: "0.85rem" }}>
+            Award points via the roster, then re-arm or re-open.
+          </span>
+        </div>
+      )}
+
+      {buzzer.order.length > 1 && (
+        <div className="stack">
+          <span className="muted" style={{ fontSize: "0.85rem" }}>Buzz order</span>
+          {buzzer.order.map((id, i) => (
+            <div key={id} className="row">
+              <span className="pill">{i + 1}</span>
+              <span>{nameOf(id)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {buzzer.lockedOut.length > 0 && (
+        <p className="muted" style={{ fontSize: "0.8rem" }}>
+          Locked out this round: {buzzer.lockedOut.map(nameOf).join(", ")}
+        </p>
+      )}
     </div>
   );
 }
