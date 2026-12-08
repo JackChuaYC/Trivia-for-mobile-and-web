@@ -97,10 +97,11 @@ function JoinForm({
   const [room, setRoom] = useState(initialRoom ?? "");
   const [name, setName] = useState("");
   return (
-    <div className="center stack" style={{ gap: 16 }}>
+    <div className="join-screen">
       {/* Stand-in logo. Looks like a brand mark to players; clicking it opens the
           host screen. A discreet host entrance — no visible "Host" label for players. */}
       <button
+        type="button"
         className="logo-mark"
         title="Jackpardy"
         aria-label="Host access"
@@ -110,7 +111,7 @@ function JoinForm({
       </button>
       <form
         className="card stack"
-        style={{ maxWidth: 360 }}
+        style={{ maxWidth: 360, width: "100%" }}
         onSubmit={(e) => {
           e.preventDefault();
           onJoin(room, name);
@@ -119,23 +120,33 @@ function JoinForm({
         <h1>Join Jackpardy</h1>
         {error && <div className="error">{error}</div>}
         <div>
-          <label>Room code</label>
+          <label htmlFor="join-room">Room code</label>
           <input
+            id="join-room"
+            className="code-input"
             value={room}
             onChange={(e) => setRoom(e.target.value.toUpperCase())}
             maxLength={4}
             placeholder="ABCD"
-            style={{ textTransform: "uppercase", letterSpacing: "0.3em" }}
             autoFocus={!initialRoom}
           />
         </div>
         <div>
-          <label>Your name</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus={!!initialRoom} />
+          <label htmlFor="join-name">Your name</label>
+          <input
+            id="join-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus={!!initialRoom}
+          />
         </div>
         <button className="btn" type="submit" disabled={!connected || !room || !name.trim()}>
           {connected ? "Join" : "Connecting…"}
         </button>
+        <div className="row" style={{ justifyContent: "center", fontSize: "0.8rem" }}>
+          <span className={`status-dot ${connected ? "on" : "off"}`} />
+          <span className="muted">{connected ? "Connected" : "Connecting…"}</span>
+        </div>
       </form>
     </div>
   );
@@ -260,10 +271,13 @@ function Lobby({
 
 function PlayerRow({ player, isYou }: { player: Player; isYou: boolean }) {
   return (
-    <div className="row-wrap" style={{ paddingLeft: 12 }}>
-      <span>{player.name}{isYou ? " (you)" : ""}</span>
-      {!player.connected && <span className="pill">offline</span>}
-      <span className="pill">{player.score}</span>
+    <div className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+      <span className={`status-dot ${player.connected ? "on" : "off"}`} />
+      <span style={{ flex: 1 }}>
+        {player.name}
+        {isYou && <span className="muted"> (you)</span>}
+      </span>
+      <span className="pill gold">{player.score}</span>
     </div>
   );
 }

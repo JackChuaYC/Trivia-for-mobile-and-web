@@ -65,7 +65,7 @@ export function Boards() {
         <div className="stack">
           {boards.length === 0 && <p className="muted">No boards yet.</p>}
           {boards.map((b) => (
-            <div key={b.id} className="row card" style={{ padding: "8px 12px" }}>
+            <div key={b.id} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
               <span style={{ flex: 1, fontWeight: 600 }}>{b.name}</span>
               <span className="pill">{b.slotCount} slots</span>
               <button className="btn small" onClick={() => setEditingId(b.id)}>Edit</button>

@@ -111,9 +111,10 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
         click a filled cell to remove it.
       </p>
 
+      <div className="board-scroll">
       <div
         className="board-grid"
-        style={{ gridTemplateColumns: `repeat(${columnCount}, 1fr)` }}
+        style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(140px, 1fr))` }}
       >
         {/* headers */}
         {columns.map((col, i) => (
@@ -126,7 +127,8 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
           columns.map((_, column) => {
             const slot = slotAt(column, row);
             return slot ? (
-              <div
+              <button
+                type="button"
                 key={`${column}-${row}`}
                 className="board-cell"
                 onClick={() => removeSlot(slot)}
@@ -135,18 +137,20 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
                 <span className="val">{slot.value}</span>
                 <span>{slot.question.prompt.slice(0, 60)}</span>
                 {slot.isDailyDouble && <span className="pill dd">Daily Double</span>}
-              </div>
+              </button>
             ) : (
-              <div
+              <button
+                type="button"
                 key={`${column}-${row}`}
                 className="board-cell empty"
                 onClick={() => setPicking({ column, row, value })}
               >
                 + {value}
-              </div>
+              </button>
             );
           })
         )}
+      </div>
       </div>
 
       {picking && (
@@ -172,7 +176,8 @@ function deriveColumns(slots: BoardSlotWithQuestion[]): { label: string }[] {
   return cols;
 }
 
-/** A simple modal-ish picker listing library questions to assign to a cell. */
+/** Centered overlay modal listing library questions to assign to a cell.
+ *  Clicking the backdrop (but not the modal body) closes it. */
 function QuestionPicker({
   library,
   onPick,
@@ -183,25 +188,33 @@ function QuestionPicker({
   onClose: () => void;
 }) {
   return (
-    <div className="card stack" style={{ borderColor: "var(--accent)" }}>
-      <div className="row">
-        <h3 style={{ margin: 0 }}>Pick a question</h3>
-        <div className="spacer" />
-        <button className="btn secondary small" onClick={onClose}>Close</button>
-      </div>
-      {library.length === 0 && <p className="muted">Your library is empty. Add questions first.</p>}
-      {library.map((cat) => (
-        <div key={cat.id} className="stack">
-          <strong>{cat.name}</strong>
-          {cat.questions.map((q) => (
-            <div key={q.id} className="row card" style={{ padding: "6px 10px" }}>
-              <span className="pill">{q.type}</span>
-              <span style={{ flex: 1 }}>{q.prompt.slice(0, 70)}</span>
-              <button className="btn small" onClick={() => onPick(q.id)}>Use</button>
-            </div>
-          ))}
+    <div className="modal-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="card stack modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Pick a question"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="row">
+          <h3 style={{ margin: 0 }}>Pick a question</h3>
+          <div className="spacer" />
+          <button className="btn secondary small" onClick={onClose}>Close</button>
         </div>
-      ))}
+        {library.length === 0 && <p className="muted">Your library is empty. Add questions first.</p>}
+        {library.map((cat) => (
+          <div key={cat.id} className="stack">
+            <strong>{cat.name}</strong>
+            {cat.questions.map((q) => (
+              <div key={q.id} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+                <span className="pill">{q.type}</span>
+                <span style={{ flex: 1 }}>{q.prompt.slice(0, 70)}</span>
+                <button className="btn small" onClick={() => onPick(q.id)}>Use</button>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
