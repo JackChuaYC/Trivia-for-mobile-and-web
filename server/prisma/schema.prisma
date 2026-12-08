@@ -4,6 +4,9 @@
 //
 // Provider is sqlite for now. Switching to Postgres later = change `provider`
 // and DATABASE_URL only; the models below stay the same.
+//
+// Model: a Board is a complete Jackpardy game the host authors. It has ordered
+// Categories (board columns); each Category has Questions at ascending point values.
 
 generator client {
   provider = "prisma-client-js"
@@ -14,16 +17,27 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// A board column grouping questions.
+// A named, playable Jackpardy board (e.g. "Movie Night").
+model Board {
+  id         String     @id @default(cuid())
+  name       String
+  categories Category[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+}
+
+// A board column grouping questions. Belongs to exactly one Board.
 model Category {
   id        String     @id @default(cuid())
+  board     Board      @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId   String
   name      String
   order     Int        @default(0)
   questions Question[]
   createdAt DateTime   @default(now())
 }
 
-// A single clue. `answer` is only ever sent to the host client.
+// A single clue. `answer` is only ever sent to the host client, never to players.
 model Question {
   id            String   @id @default(cuid())
   category      Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
@@ -34,5 +48,6 @@ model Question {
   answer        String
   value         Int
   isDailyDouble Boolean  @default(false)
+  order         Int      @default(0)
   createdAt     DateTime @default(now())
 }

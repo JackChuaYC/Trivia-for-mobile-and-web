@@ -27,13 +27,36 @@ export interface Question {
   value: number;
   /** Whether this square is a Daily Double (player may wager). */
   isDailyDouble: boolean;
+  /** Ordering within its category (ascending point values). */
+  order: number;
 }
 
 /** A category groups questions into a board column. */
 export interface Category {
   id: string;
+  boardId: string;
   name: string;
   order: number;
+  questions: Question[];
+}
+
+/** A complete authored Jackpardy board (categories × questions). */
+export interface Board {
+  id: string;
+  name: string;
+  categories: Category[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Summary shape for listing boards without loading their full contents. */
+export interface BoardSummary {
+  id: string;
+  name: string;
+  categoryCount: number;
+  questionCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** A player as tracked in a live session (not persisted long-term). */
