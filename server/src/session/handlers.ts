@@ -54,6 +54,26 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     broadcast(io, session);
   });
 
+  // ---- Host: resume an existing session (after a refresh/reconnect) ----
+  socket.on("host:resumeSession", ({ hostToken, roomCode }, ack) => {
+    if (!verifyHostToken(hostToken)) {
+      ack({ ok: false, message: "Invalid host token" });
+      return;
+    }
+    const session = sessionStore.get(roomCode);
+    if (!session) {
+      ack({ ok: false, message: "That session no longer exists" });
+      return;
+    }
+    // Rebind this new socket as the host of the surviving session.
+    session.hostSocketId = socket.id;
+    socket.data.role = "host";
+    socket.data.roomCode = session.roomCode;
+    void socket.join(session.roomCode);
+    ack({ ok: true, roomCode: session.roomCode });
+    broadcast(io, session);
+  });
+
   // ---- Host: start game ----
   socket.on("host:start", ({ hostToken }, ack) => {
     const session = requireHostSession(socket, hostToken, ack);

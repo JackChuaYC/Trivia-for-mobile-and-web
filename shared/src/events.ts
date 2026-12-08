@@ -65,6 +65,16 @@ export interface ClientToServerEvents {
     ack: (res: Ack<{ roomCode: string }>) => void
   ) => void;
 
+  /**
+   * Host re-attaches to an EXISTING session after a refresh/reconnect. Requires a
+   * valid host token + the room code. Rebinds this socket as the host of that session.
+   * Fails if the session no longer exists (e.g. it was closed).
+   */
+  "host:resumeSession": (
+    payload: { hostToken: string; roomCode: string },
+    ack: (res: Ack<{ roomCode: string }>) => void
+  ) => void;
+
   /** Host starts the game (locks player self-service team changes). */
   "host:start": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
 

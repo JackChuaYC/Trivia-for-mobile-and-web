@@ -1,8 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { Player, Team, BuzzerState } from "@jackpardy/shared";
 import { getToken } from "../api.js";
 import { useSession } from "../useSession.js";
+
+// The active room code is persisted so a host refresh can rebind to the live session
+// (same idea as the player's reconnect token, but for the host).
+const HOST_ROOM_KEY = "jackpardy.hostRoom";
 
 /**
  * Host's live session screen. Starts a session, shows the room code + QR for players
@@ -12,7 +16,37 @@ export function HostSession() {
   const s = useSession();
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resuming, setResuming] = useState(true); // true until we've tried to resume
   const hostToken = getToken() ?? "";
+
+  // On mount/connect: if we have a persisted room code, try to resume that session.
+  // This is what lets the host refresh without losing the live session.
+  useEffect(() => {
+    if (roomCode || !s.connected) return;
+    const saved = localStorage.getItem(HOST_ROOM_KEY);
+    if (!saved) {
+      setResuming(false);
+      return;
+    }
+    void s.resumeSession(hostToken, saved).then((res) => {
+      if (res.ok) {
+        setRoomCode(res.roomCode);
+      } else {
+        // Session is gone (closed/expired) — drop the stale code and show "Start".
+        localStorage.removeItem(HOST_ROOM_KEY);
+      }
+      setResuming(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.connected]);
+
+  // If the session gets closed (by anything), forget the persisted room and reset.
+  useEffect(() => {
+    if (s.closedReason) {
+      localStorage.removeItem(HOST_ROOM_KEY);
+      setRoomCode(null);
+    }
+  }, [s.closedReason]);
 
   // The URL players open to join. Points at the default (player) route with the code
   // pre-filled. Uses the host's own origin, so a phone scanning the QR on the same LAN
@@ -24,8 +58,12 @@ export function HostSession() {
   async function start() {
     setError(null);
     const res = await s.createSession(hostToken);
-    if (res.ok) setRoomCode(res.roomCode);
-    else setError(res.message);
+    if (res.ok) {
+      localStorage.setItem(HOST_ROOM_KEY, res.roomCode);
+      setRoomCode(res.roomCode);
+    } else {
+      setError(res.message);
+    }
   }
 
   async function startGame() {
@@ -36,11 +74,24 @@ export function HostSession() {
   async function endSession() {
     if (!confirm("End this session for everyone?")) return;
     const res = await s.closeSession(hostToken);
-    if (res.ok) setRoomCode(null);
-    else setError(res.message);
+    if (res.ok) {
+      localStorage.removeItem(HOST_ROOM_KEY);
+      setRoomCode(null);
+    } else {
+      setError(res.message);
+    }
   }
 
   if (!roomCode) {
+    // While a resume attempt is in flight, don't flash the "Start" screen.
+    if (resuming && localStorage.getItem(HOST_ROOM_KEY)) {
+      return (
+        <div className="card stack">
+          <h2>Live Session</h2>
+          <p className="muted">Reconnecting to your session…</p>
+        </div>
+      );
+    }
     return (
       <div className="card stack">
         <h2>Live Session</h2>

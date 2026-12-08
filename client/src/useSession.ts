@@ -53,6 +53,11 @@ export function useSession() {
       emitAck<{ roomCode: string }>("host:createSession", { hostToken }),
     []
   );
+  const resumeSession = useCallback(
+    (hostToken: string, roomCode: string) =>
+      emitAck<{ roomCode: string }>("host:resumeSession", { hostToken, roomCode }),
+    []
+  );
   const startGame = useCallback(
     (hostToken: string) => emitAck("host:start", { hostToken }),
     []
@@ -133,6 +138,7 @@ export function useSession() {
     clearClosed: () => setClosedReason(null),
     // host
     createSession,
+    resumeSession,
     startGame,
     closeSession,
     assignTeam,
