@@ -140,6 +140,41 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
   font-size: 0.85rem;
 }
 
+/* Player score: big and highlighted */
+.score-card {
+  background: linear-gradient(135deg, var(--accent), #1e40af);
+  border-color: var(--accent);
+}
+.score-big {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #fbbf24;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Team selector: options that stay highlighted when active */
+.team-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+}
+.team-option {
+  padding: calc(var(--space) * 1.25) calc(var(--space) * 2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+.team-option:hover { border-color: var(--text-muted); }
+.team-option.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35);
+}
+
 /* Responsive: stack the two-column library on narrow screens */
 @media (max-width: 760px) {
   .grid-2 { grid-template-columns: 1fr; }

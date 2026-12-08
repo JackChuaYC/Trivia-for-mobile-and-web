@@ -178,36 +178,50 @@ function Lobby({
 
       {error && <div className="error">{error}</div>}
 
-      <div className="card stack">
-        <div className="row-wrap">
-          <strong>You:</strong> <span>{me?.name ?? "—"}</span>
-          <span className="pill">{me?.score ?? 0} pts</span>
-          <span className="pill">{me?.teamId ? teamName(snap, me.teamId) : "Solo"}</span>
+      <div className="card score-card">
+        <div className="stack" style={{ gap: 2 }}>
+          <span className="muted" style={{ fontSize: "0.85rem" }}>Your score</span>
+          <span className="score-big">{me?.score ?? 0}</span>
+          <div className="row-wrap" style={{ marginTop: 4 }}>
+            <span style={{ fontWeight: 600 }}>{me?.name ?? "—"}</span>
+            <span className="pill">{me?.teamId ? teamName(snap, me.teamId) : "Solo"}</span>
+          </div>
         </div>
-        {started && <p className="muted" style={{ fontSize: "0.85rem" }}>
-          The game has started. Ask the host if you need a team change.
-        </p>}
       </div>
+      {started && (
+        <p className="muted" style={{ fontSize: "0.85rem" }}>
+          The game has started. Ask the host if you need a team change.
+        </p>
+      )}
 
       {!started && (
         <div className="card stack">
-          <h2>Teams</h2>
+          <h2>Select team</h2>
+          <div className="team-select">
+            <button
+              className={`team-option ${me?.teamId == null ? "active" : ""}`}
+              onClick={() => joinTeam(null)}
+            >
+              Solo
+            </button>
+            {snap.teams.map((t) => (
+              <button
+                key={t.id}
+                className={`team-option ${me?.teamId === t.id ? "active" : ""}`}
+                onClick={() => joinTeam(t.id)}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
           <form className="row" onSubmit={createTeam}>
             <input
-              placeholder="Create a team"
+              placeholder="Create a new team"
               value={newTeam}
               onChange={(e) => setNewTeam(e.target.value)}
             />
             <button className="btn" type="submit">Create</button>
           </form>
-          <div className="row-wrap">
-            <button className="btn secondary small" onClick={() => joinTeam(null)}>Go solo</button>
-            {snap.teams.map((t) => (
-              <button key={t.id} className="btn secondary small" onClick={() => joinTeam(t.id)}>
-                Join {t.name}
-              </button>
-            ))}
-          </div>
         </div>
       )}
 

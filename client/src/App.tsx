@@ -9,18 +9,22 @@ import { PlayerApp } from "./components/PlayerApp.js";
 type HostTab = "library" | "boards" | "session";
 
 /**
- * Entry router (no router library yet — a simple URL check keeps Phase 3 lean):
- *  - "?join=CODE" or "?play" -> player app (phones scanning the QR land here).
- *  - otherwise -> host app (login + dashboard).
+ * Entry router (no router library — a simple path check keeps things lean):
+ *  - "/host" -> host app (login + dashboard).
+ *  - everything else -> player app (the default; contestants are the majority and
+ *    shouldn't have to touch URL queries). A scanned QR deep-links "/?code=CODE"
+ *    to pre-fill the room code, but typing the bare site URL also lands here.
  */
 export default function App() {
-  const params = new URLSearchParams(window.location.search);
-  const isPlayer = params.has("join") || params.has("play");
+  const path = window.location.pathname;
+  const isHost = path === "/host" || path.startsWith("/host/");
 
-  if (isPlayer) {
-    return <PlayerApp initialRoom={params.get("join") ?? undefined} />;
+  if (isHost) {
+    return <HostApp />;
   }
-  return <HostApp />;
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("code") ?? params.get("join") ?? undefined;
+  return <PlayerApp initialRoom={code} />;
 }
 
 function HostApp() {

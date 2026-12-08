@@ -14,11 +14,11 @@ export function HostSession() {
   const [error, setError] = useState<string | null>(null);
   const hostToken = getToken() ?? "";
 
-  // The URL players open to join. Uses whatever host the host is browsing from, so a
-  // phone scanning the QR on the same LAN reaches the right machine (not "localhost").
+  // The URL players open to join. Points at the default (player) route with the code
+  // pre-filled. Uses the host's own origin, so a phone scanning the QR on the same LAN
+  // reaches the right machine (not "localhost").
   const joinUrl = useMemo(() => {
-    const base = `${window.location.origin}/?join=`;
-    return roomCode ? `${base}${roomCode}` : "";
+    return roomCode ? `${window.location.origin}/?code=${roomCode}` : "";
   }, [roomCode]);
 
   async function start() {
@@ -72,7 +72,8 @@ export function HostSession() {
             <QRCodeSVG value={joinUrl} size={160} />
           </div>
           <p className="muted" style={{ fontSize: "0.8rem" }}>
-            Scan to join, or enter the code at this site. Players must be on the same network.
+            Scan the QR, or open <strong>{window.location.host}</strong> and enter the
+            code. Players must be on the same network.
           </p>
           <div className="row-wrap">
             {!started ? (
