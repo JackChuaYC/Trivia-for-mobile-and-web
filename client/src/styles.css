@@ -57,6 +57,11 @@
 
 /* ---- 2) Base ---- */
 * { box-sizing: border-box; }
+/* Remove the default mobile tap-highlight flash (the blue/grey overlay iOS/Android
+   paint on tap). Our own :active press feedback is used instead. */
+a, button, input, select, textarea, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
 body {
   margin: 0;
   font-family: var(--font-sans);
@@ -344,9 +349,18 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
   font-weight: 900;
   letter-spacing: 0.04em;
   color: white;
+  /* Make it feel like a physical button: no tap flash, no text selection, no
+     callout menu on long-press. Keyboard users still get :focus-visible below. */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation; /* removes the 300ms tap delay + double-tap zoom */
   transition: transform var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease),
               box-shadow var(--dur-fast) var(--ease);
 }
+.buzzer:focus { outline: none; }
+.buzzer:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .buzzer:active:not(:disabled) { transform: scale(0.95); }
 /* Live: a bold red game-show buzzer, inviting the tap */
 .buzzer.live {
