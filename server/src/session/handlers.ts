@@ -1,0 +1,227 @@
+/**
+ * Socket.IO event handlers for session lifecycle + lobby.
+ *
+ * Flow:
+ *  - Host authenticates with its host token, creates a session, joins its Socket.IO room.
+ *  - Players join by room code into the same room.
+ *  - Any state change -> broadcast a snapshot to the room so everyone re-renders.
+ *
+ * Socket.IO "rooms" are named groups of sockets. We use the room code as the room
+ * name, so io.to(roomCode).emit(...) reaches exactly that session's members.
+ */
+import type { Server, Socket } from "socket.io";
+import type {
+  ClientToServerEvents,
+  ServerToClientEvents,
+  SocketData,
+} from "@jackpardy/shared";
+import { verifyHostToken } from "../auth.js";
+import { sessionStore } from "./SessionStore.js";
+import type { GameSession } from "./GameSession.js";
+
+type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+type AppSocket = Socket<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  Record<string, never>,
+  SocketData
+>;
+
+/** Broadcast the current state to everyone in the session's room. Players each get
+ *  their own snapshot carrying their youId; the host gets a plain snapshot. */
+function broadcast(io: IO, session: GameSession): void {
+  // Host (and any non-player sockets) get a snapshot with no youId.
+  io.to(session.roomCode).emit("session:update", session.snapshot());
+}
+
+export function registerSessionHandlers(io: IO, socket: AppSocket): void {
+  // ---- Host: create session ----
+  socket.on("host:createSession", ({ hostToken }, ack) => {
+    if (!verifyHostToken(hostToken)) {
+      ack({ ok: false, message: "Invalid host token" });
+      return;
+    }
+    const session = sessionStore.create();
+    session.hostSocketId = socket.id;
+    socket.data.role = "host";
+    socket.data.roomCode = session.roomCode;
+    void socket.join(session.roomCode);
+    ack({ ok: true, roomCode: session.roomCode });
+    broadcast(io, session);
+  });
+
+  // ---- Host: start game ----
+  socket.on("host:start", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    session.start();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Host: close session ----
+  socket.on("host:close", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    io.to(session.roomCode).emit("session:closed", { reason: "Host ended the session" });
+    sessionStore.delete(session.roomCode);
+    ack({ ok: true });
+  });
+
+  // ---- Host: assign team (override, any time) ----
+  socket.on("host:assignTeam", ({ hostToken, playerId, teamId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    if (!session.assignTeam(playerId, teamId)) {
+      ack({ ok: false, message: "Player or team not found" });
+      return;
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Host: set score ----
+  socket.on("host:setScore", ({ hostToken, playerId, score }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    if (!session.setScore(playerId, score)) {
+      ack({ ok: false, message: "Player not found" });
+      return;
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Host: adjust score (bonus/penalty) ----
+  socket.on("host:adjustScore", ({ hostToken, playerId, delta }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    if (!session.adjustScore(playerId, delta)) {
+      ack({ ok: false, message: "Player not found" });
+      return;
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Host: kick player ----
+  socket.on("host:kick", ({ hostToken, playerId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const player = session.getPlayer(playerId);
+    session.removePlayer(playerId);
+    // Tell the kicked player's socket (if connected) and refresh everyone.
+    if (player?.socketId) {
+      io.to(player.socketId).emit("session:closed", { reason: "Removed by host" });
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Player: join (new seat or reconnect by token) ----
+  socket.on("player:join", ({ roomCode, name, token }, ack) => {
+    const session = sessionStore.get(roomCode);
+    if (!session) {
+      ack({ ok: false, message: "No session with that room code" });
+      return;
+    }
+    const trimmed = name.trim();
+    let player = token ? session.reclaimSeat(token, socket.id, trimmed) : null;
+    if (!player) {
+      if (!trimmed) {
+        ack({ ok: false, message: "Name is required" });
+        return;
+      }
+      player = session.addPlayer(trimmed, socket.id);
+    }
+    socket.data.role = "player";
+    socket.data.roomCode = session.roomCode;
+    socket.data.playerId = player.id;
+    void socket.join(session.roomCode);
+    ack({ ok: true, token: player.token, playerId: player.id });
+    broadcast(io, session);
+  });
+
+  // ---- Player: create team (before start only; host controls after) ----
+  socket.on("player:createTeam", ({ name }, ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    if (session.started) {
+      ack({ ok: false, message: "Game already started; ask the host to change teams" });
+      return;
+    }
+    const player = session.getPlayer(socket.data.playerId!);
+    if (!player) {
+      ack({ ok: false, message: "You are not in this session" });
+      return;
+    }
+    const team = session.createTeam(name);
+    session.assignTeam(player.id, team.id);
+    ack({ ok: true, teamId: team.id });
+    broadcast(io, session);
+  });
+
+  // ---- Player: join team / go solo (before start only) ----
+  socket.on("player:joinTeam", ({ teamId }, ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    if (session.started) {
+      ack({ ok: false, message: "Game already started; ask the host to change teams" });
+      return;
+    }
+    if (!session.assignTeam(socket.data.playerId!, teamId)) {
+      ack({ ok: false, message: "Team not found" });
+      return;
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Disconnect: keep seats, drop host presence ----
+  socket.on("disconnect", () => {
+    const roomCode = socket.data.roomCode;
+    if (!roomCode) return;
+    const session = sessionStore.get(roomCode);
+    if (!session) return;
+
+    if (socket.data.role === "host" && session.hostSocketId === socket.id) {
+      session.hostSocketId = null;
+    } else if (socket.data.role === "player") {
+      session.markDisconnected(socket.id); // seat kept for reconnect
+    }
+    broadcast(io, session);
+  });
+}
+
+/** Resolve the host's session from a host-token-bearing event, or ack an error. */
+function requireHostSession(
+  socket: AppSocket,
+  hostToken: string,
+  ack: (res: { ok: false; message: string }) => void
+): GameSession | null {
+  if (!verifyHostToken(hostToken)) {
+    ack({ ok: false, message: "Invalid host token" });
+    return null;
+  }
+  const roomCode = socket.data.roomCode;
+  const session = roomCode ? sessionStore.get(roomCode) : undefined;
+  if (!session) {
+    ack({ ok: false, message: "No active session on this connection" });
+    return null;
+  }
+  return session;
+}
+
+/** Resolve the player's session, or ack an error. */
+function playerSession(
+  socket: AppSocket,
+  ack: (res: { ok: false; message: string }) => void
+): GameSession | null {
+  const roomCode = socket.data.roomCode;
+  const session = roomCode ? sessionStore.get(roomCode) : undefined;
+  if (!session || !socket.data.playerId) {
+    ack({ ok: false, message: "You are not in a session" });
+    return null;
+  }
+  return session;
+}

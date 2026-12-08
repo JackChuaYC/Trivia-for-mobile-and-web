@@ -17,14 +17,15 @@ import type {
   ServerToClientEvents,
   SocketData,
 } from "@jackpardy/shared";
-import { config } from "./config.js";
+import { config, corsOrigin } from "./config.js";
 import { requireHost } from "./auth.js";
 import { authRouter } from "./routes/auth.js";
 import { libraryRouter } from "./routes/library.js";
 import { boardsRouter } from "./routes/boards.js";
+import { registerSessionHandlers } from "./session/handlers.js";
 
 const app = express();
-app.use(cors({ origin: config.clientOrigins }));
+app.use(cors({ origin: corsOrigin }));
 app.use(express.json());
 
 // Health check: used to confirm the server is up (and later by deploy platforms).
@@ -47,11 +48,12 @@ const io = new SocketIOServer<
   Record<string, never>,
   SocketData
 >(httpServer, {
-  cors: { origin: config.clientOrigins },
+  cors: { origin: corsOrigin },
 });
 
 io.on("connection", (socket) => {
   console.log(`[socket] connected: ${socket.id}`);
+  registerSessionHandlers(io, socket);
   socket.on("disconnect", (reason) => {
     console.log(`[socket] disconnected: ${socket.id} (${reason})`);
   });

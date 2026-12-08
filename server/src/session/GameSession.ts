@@ -1,0 +1,154 @@
+/**
+ * GameSession — the authoritative, in-memory state of one live session.
+ *
+ * This is the single source of truth for a running game. Clients never decide
+ * state; they send intents (join, create team, buzz later) and the server mutates
+ * this object, then broadcasts a snapshot. Nothing here is persisted to the DB —
+ * a session is ephemeral and lives only while the game runs.
+ *
+ * Built mode-agnostic: Phase 3 handles players/teams/lifecycle. A GameMode
+ * (Phase 5) will be attached to drive gameplay without this class needing to know
+ * which mode it is.
+ */
+import crypto from "node:crypto";
+import type { Player, Team, SessionSnapshot } from "@jackpardy/shared";
+
+interface InternalPlayer extends Player {
+  /** Secret token the client stores to reclaim this seat on reconnect. Never sent to others. */
+  token: string;
+  /** The socket currently controlling this seat, or null when disconnected. */
+  socketId: string | null;
+}
+
+export class GameSession {
+  readonly roomCode: string;
+  started = false;
+  /** The host's socket id, so we can target host-only messages. */
+  hostSocketId: string | null = null;
+
+  private players = new Map<string, InternalPlayer>();
+  private teams = new Map<string, Team>();
+
+  constructor(roomCode: string) {
+    this.roomCode = roomCode;
+  }
+
+  // ---- Players ----
+
+  /** Create a new seat. Returns the player and their secret reconnect token. */
+  addPlayer(name: string, socketId: string): InternalPlayer {
+    const id = crypto.randomUUID();
+    const token = crypto.randomBytes(24).toString("hex");
+    const player: InternalPlayer = {
+      id,
+      name,
+      teamId: null,
+      score: 0,
+      connected: true,
+      token,
+      socketId,
+    };
+    this.players.set(id, player);
+    return player;
+  }
+
+  /** Reclaim an existing seat via its secret token (reconnect). Returns it or null. */
+  reclaimSeat(token: string, socketId: string, name: string): InternalPlayer | null {
+    for (const player of this.players.values()) {
+      if (player.token === token) {
+        player.socketId = socketId;
+        player.connected = true;
+        if (name.trim()) player.name = name.trim();
+        return player;
+      }
+    }
+    return null;
+  }
+
+  getPlayer(playerId: string): InternalPlayer | undefined {
+    return this.players.get(playerId);
+  }
+
+  getPlayerBySocket(socketId: string): InternalPlayer | undefined {
+    for (const p of this.players.values()) if (p.socketId === socketId) return p;
+    return undefined;
+  }
+
+  /** Mark a player disconnected (keeps their seat/score for reconnect). */
+  markDisconnected(socketId: string): InternalPlayer | undefined {
+    const p = this.getPlayerBySocket(socketId);
+    if (p) {
+      p.connected = false;
+      p.socketId = null;
+    }
+    return p;
+  }
+
+  removePlayer(playerId: string): boolean {
+    return this.players.delete(playerId);
+  }
+
+  setScore(playerId: string, score: number): boolean {
+    const p = this.players.get(playerId);
+    if (!p) return false;
+    p.score = score;
+    return true;
+  }
+
+  adjustScore(playerId: string, delta: number): boolean {
+    const p = this.players.get(playerId);
+    if (!p) return false;
+    p.score += delta;
+    return true;
+  }
+
+  // ---- Teams ----
+
+  createTeam(name: string): Team {
+    const team: Team = { id: crypto.randomUUID(), name: name.trim() || "Team" };
+    this.teams.set(team.id, team);
+    return team;
+  }
+
+  /** Assign a player to a team (or null = solo). Returns false if targets invalid. */
+  assignTeam(playerId: string, teamId: string | null): boolean {
+    const p = this.players.get(playerId);
+    if (!p) return false;
+    if (teamId !== null && !this.teams.has(teamId)) return false;
+    p.teamId = teamId;
+    return true;
+  }
+
+  // ---- Lifecycle ----
+
+  start(): void {
+    this.started = true;
+  }
+
+  /** True if no players remain connected AND the host is gone (candidate for cleanup). */
+  isEmpty(): boolean {
+    if (this.hostSocketId) return false;
+    for (const p of this.players.values()) if (p.connected) return false;
+    return true;
+  }
+
+  // ---- Snapshot ----
+
+  /** Public snapshot broadcast to clients. Strips secret tokens and socket ids. */
+  snapshot(forPlayerId?: string): SessionSnapshot {
+    const players: Player[] = [...this.players.values()].map((p) => ({
+      id: p.id,
+      name: p.name,
+      teamId: p.teamId,
+      score: p.score,
+      connected: p.connected,
+    }));
+    return {
+      roomCode: this.roomCode,
+      players,
+      teams: [...this.teams.values()],
+      started: this.started,
+      youId: forPlayerId,
+    };
+  }
+}
