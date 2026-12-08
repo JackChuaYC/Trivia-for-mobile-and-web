@@ -5,6 +5,7 @@ import { Library } from "./components/Library.js";
 import { Boards } from "./components/Boards.js";
 import { HostSession } from "./components/HostSession.js";
 import { PlayerApp } from "./components/PlayerApp.js";
+import { BoardDisplay } from "./components/BoardDisplay.js";
 
 type HostTab = "library" | "boards" | "session";
 
@@ -17,12 +18,17 @@ type HostTab = "library" | "boards" | "session";
  */
 export default function App() {
   const path = window.location.pathname;
-  const isHost = path === "/host" || path.startsWith("/host/");
+  const params = new URLSearchParams(window.location.search);
 
-  if (isHost) {
+  // /host -> host control panel
+  if (path === "/host" || path.startsWith("/host/")) {
     return <HostApp />;
   }
-  const params = new URLSearchParams(window.location.search);
+  // /board?code=XXXX -> read-only big-screen display
+  if (path === "/board" || path.startsWith("/board/")) {
+    return <BoardDisplay roomCode={params.get("code") ?? undefined} />;
+  }
+  // default -> player join app
   const code = params.get("code") ?? params.get("join") ?? undefined;
   return <PlayerApp initialRoom={code} />;
 }

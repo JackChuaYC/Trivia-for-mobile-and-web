@@ -96,6 +96,36 @@ export function useSession() {
     []
   );
 
+  // ---- Buzzer ----
+  const armBuzzer = useCallback(
+    (hostToken: string) => emitAck("host:armBuzzer", { hostToken }),
+    []
+  );
+  const resetBuzzer = useCallback(
+    (hostToken: string) => emitAck("host:resetBuzzer", { hostToken }),
+    []
+  );
+  const reopenBuzzer = useCallback(
+    (hostToken: string) => emitAck("host:reopenBuzzer", { hostToken }),
+    []
+  );
+  const buzz = useCallback(
+    () =>
+      new Promise<Ack<{ winner: boolean }>>((resolve) => {
+        // player:buzz takes only an ack (no payload).
+        (socket as unknown as {
+          emit: (e: string, cb: (res: Ack<{ winner: boolean }>) => void) => void;
+        }).emit("player:buzz", resolve);
+      }),
+    []
+  );
+
+  // ---- Board display ----
+  const joinBoard = useCallback(
+    (roomCode: string) => emitAck("board:join", { roomCode }),
+    []
+  );
+
   return {
     snapshot,
     closedReason,
@@ -113,5 +143,12 @@ export function useSession() {
     joinSession,
     createTeam,
     joinTeam,
+    // buzzer
+    armBuzzer,
+    resetBuzzer,
+    reopenBuzzer,
+    buzz,
+    // board
+    joinBoard,
   };
 }

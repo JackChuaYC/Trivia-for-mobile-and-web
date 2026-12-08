@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import type { Player, Team } from "@jackpardy/shared";
+import type { Player, Team, BuzzerState } from "@jackpardy/shared";
 import { getToken } from "../api.js";
 import { useSession } from "../useSession.js";
 
@@ -103,6 +103,84 @@ export function HostSession() {
           />
         </div>
       </div>
+
+      {/* Buzzer control panel (host-only). Only the host arms/resets and sees order. */}
+      {started && snap && (
+        <BuzzerControls
+          buzzer={snap.buzzer}
+          players={snap.players}
+          onArm={() => s.armBuzzer(hostToken)}
+          onReset={() => s.resetBuzzer(hostToken)}
+          onReopen={() => s.reopenBuzzer(hostToken)}
+        />
+      )}
+    </div>
+  );
+}
+
+function BuzzerControls({
+  buzzer,
+  players,
+  onArm,
+  onReset,
+  onReopen,
+}: {
+  buzzer: BuzzerState;
+  players: Player[];
+  onArm: () => void;
+  onReset: () => void;
+  onReopen: () => void;
+}) {
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
+  const winner = buzzer.winnerId ? nameOf(buzzer.winnerId) : null;
+
+  return (
+    <div className="card stack">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Buzzer</h2>
+        <div className="spacer" />
+        <span className="pill">{buzzer.phase}</span>
+      </div>
+
+      <div className="row-wrap">
+        <button className="btn" onClick={onArm}>
+          {buzzer.phase === "idle" ? "Arm buzzer" : "Re-arm (new round)"}
+        </button>
+        <button className="btn secondary" onClick={onReset}>Reset to idle</button>
+        {buzzer.phase === "locked" && (
+          <button className="btn secondary" onClick={onReopen}>
+            Wrong — re-open (lock out {winner})
+          </button>
+        )}
+      </div>
+
+      {buzzer.phase === "locked" && winner && (
+        <div className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+          <span className="pill gold">1st</span>
+          <strong style={{ flex: 1 }}>{winner} buzzed first</strong>
+          <span className="muted" style={{ fontSize: "0.85rem" }}>
+            Award points via the roster, then re-arm or re-open.
+          </span>
+        </div>
+      )}
+
+      {buzzer.order.length > 1 && (
+        <div className="stack">
+          <span className="muted" style={{ fontSize: "0.85rem" }}>Buzz order</span>
+          {buzzer.order.map((id, i) => (
+            <div key={id} className="row">
+              <span className="pill">{i + 1}</span>
+              <span>{nameOf(id)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {buzzer.lockedOut.length > 0 && (
+        <p className="muted" style={{ fontSize: "0.8rem" }}>
+          Locked out this round: {buzzer.lockedOut.map(nameOf).join(", ")}
+        </p>
+      )}
     </div>
   );
 }

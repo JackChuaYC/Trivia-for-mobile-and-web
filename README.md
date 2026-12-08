@@ -96,7 +96,7 @@ Set `VITE_SERVER_URL` in `client/.env` to your machine's LAN IP (e.g.
 1. ✅ Scaffold
 2. ✅ Question bank (REST + Prisma + host CRUD UI)
 3. ✅ Session plumbing (room codes, QR join, lobby, teams, reconnect, host overrides)
-4. Buzzer core (authoritative ordering, scoring, host overrides, rejoin)
+4. ✅ Buzzer core (authoritative ordering, lockout, host judging, board display scaffold)
 5. Jackpardy game flow (board, Daily Double, steal, Final Jackpardy)
 6. Polish (reconnection, scoreboards, mobile)
 7. Later: Roulette mode + internet deployment (Docker)
