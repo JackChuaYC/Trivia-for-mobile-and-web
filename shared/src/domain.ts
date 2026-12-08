@@ -12,7 +12,12 @@ export type QuestionType = "text" | "image" | "audio" | "video";
 /** Role of a connected socket within a session. */
 export type Role = "host" | "player";
 
-/** A persisted trivia question (lives in the DB, owned by the host). */
+/**
+ * Content model (Option A): a flat, reusable Question library tagged by Category.
+ * A JackpardyBoard is an arrangement of BoardSlots that REFERENCE library questions.
+ */
+
+/** A reusable clue in the flat library. */
 export interface Question {
   id: string;
   categoryId: string;
@@ -23,17 +28,57 @@ export interface Question {
   mediaUrl?: string;
   /** The correct answer. Only ever sent to the host client, never to players. */
   answer: string;
-  /** Point value on the board. */
-  value: number;
-  /** Whether this square is a Daily Double (player may wager). */
-  isDailyDouble: boolean;
+  /** Suggested default point value; the on-board value lives on the slot. */
+  defaultValue: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
-/** A category groups questions into a board column. */
+/** A reusable grouping/tag for questions. */
 export interface Category {
   id: string;
   name: string;
-  order: number;
+  createdAt: string;
+}
+
+/** A category with its questions loaded (library view). */
+export interface CategoryWithQuestions extends Category {
+  questions: Question[];
+}
+
+/** Places a library question at a position on a board, with this board's value. */
+export interface BoardSlot {
+  id: string;
+  boardId: string;
+  questionId: string;
+  columnLabel: string;
+  column: number;
+  row: number;
+  value: number;
+  isDailyDouble: boolean;
+}
+
+/** A slot with its referenced question loaded (for display/play). */
+export interface BoardSlotWithQuestion extends BoardSlot {
+  question: Question;
+}
+
+/** A complete authored Jackpardy board: an arrangement of slots. */
+export interface JackpardyBoard {
+  id: string;
+  name: string;
+  slots: BoardSlotWithQuestion[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Summary shape for listing boards without loading their full contents. */
+export interface BoardSummary {
+  id: string;
+  name: string;
+  slotCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** A player as tracked in a live session (not persisted long-term). */

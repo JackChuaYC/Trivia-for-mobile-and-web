@@ -1,47 +1,64 @@
 import { useEffect, useState } from "react";
-import { socket } from "./socket.js";
+import { api, clearToken, getToken } from "./api.js";
+import { Login } from "./components/Login.js";
+import { Library } from "./components/Library.js";
+import { Boards } from "./components/Boards.js";
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
+type Tab = "library" | "boards";
 
 /**
- * Phase-1 smoke-test screen. It verifies the full stack is connected:
- *  - calls the REST health endpoint (Express)
- *  - shows the live WebSocket connection status (Socket.IO)
- * Real Host / Player screens replace this in later phases.
+ * Host app shell. Decides between the login screen and the dashboard based on
+ * whether a valid host token is present, then shows the Library/Boards tabs.
  */
 export default function App() {
-  const [health, setHealth] = useState<string>("checking…");
-  const [socketStatus, setSocketStatus] = useState<string>("connecting…");
+  const [authed, setAuthed] = useState<boolean | null>(null); // null = still checking
+  const [tab, setTab] = useState<Tab>("library");
 
   useEffect(() => {
-    fetch(`${SERVER_URL}/api/health`)
-      .then((r) => r.json())
-      .then((d) => setHealth(`ok (mode: ${d.mode})`))
-      .catch(() => setHealth("unreachable"));
-
-    const onConnect = () => setSocketStatus(`connected (${socket.id})`);
-    const onDisconnect = () => setSocketStatus("disconnected");
-    socket.on("connect", onConnect);
-    socket.on("disconnect", onDisconnect);
-    if (socket.connected) onConnect();
-
-    return () => {
-      socket.off("connect", onConnect);
-      socket.off("disconnect", onDisconnect);
-    };
+    // On load, if we have a stored token, verify it's still valid.
+    if (!getToken()) {
+      setAuthed(false);
+      return;
+    }
+    void api.checkAuth().then(setAuthed);
   }, []);
 
+  if (authed === null) {
+    return <div className="center"><p className="muted">Loading…</p></div>;
+  }
+
+  if (!authed) {
+    return <Login onLoggedIn={() => setAuthed(true)} />;
+  }
+
+  function logout() {
+    clearToken();
+    setAuthed(false);
+  }
+
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "2rem", maxWidth: 520 }}>
-      <h1>Jackpardy</h1>
-      <p>Phase 1 scaffold — stack connectivity check.</p>
-      <ul>
-        <li>REST API (Express): <strong>{health}</strong></li>
-        <li>WebSocket (Socket.IO): <strong>{socketStatus}</strong></li>
-      </ul>
-      <p style={{ color: "#666", fontSize: 14 }}>
-        If both show connected, the client, server, and shared types are wired up.
-      </p>
-    </main>
+    <>
+      <header className="app-header">
+        <strong>Jackpardy — Host</strong>
+        <button className="btn secondary small" onClick={logout}>Log out</button>
+      </header>
+      <div className="container">
+        <nav className="tabs">
+          <button
+            className={`tab ${tab === "library" ? "active" : ""}`}
+            onClick={() => setTab("library")}
+          >
+            Question Library
+          </button>
+          <button
+            className={`tab ${tab === "boards" ? "active" : ""}`}
+            onClick={() => setTab("boards")}
+          >
+            Boards
+          </button>
+        </nav>
+        {tab === "library" ? <Library /> : <Boards />}
+      </div>
+    </>
   );
 }

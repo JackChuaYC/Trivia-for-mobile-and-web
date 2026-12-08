@@ -18,6 +18,10 @@ import type {
   SocketData,
 } from "@jackpardy/shared";
 import { config } from "./config.js";
+import { requireHost } from "./auth.js";
+import { authRouter } from "./routes/auth.js";
+import { libraryRouter } from "./routes/library.js";
+import { boardsRouter } from "./routes/boards.js";
 
 const app = express();
 app.use(cors({ origin: config.clientOrigins }));
@@ -27,6 +31,12 @@ app.use(express.json());
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", mode: "jackpardy" });
 });
+
+// Auth is public (that's where you get a token). Everything under /api after it
+// that handles the question bank is gated behind requireHost.
+app.use("/api/auth", authRouter);
+app.use("/api", requireHost, libraryRouter);
+app.use("/api", requireHost, boardsRouter);
 
 const httpServer = createServer(app);
 
