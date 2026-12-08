@@ -1,47 +1,42 @@
 /**
- * Question-bank CRUD. All routes require the host (mounted behind requireHost).
- *
- * Resource shape:
- *   Board  ──has many──▶ Category ──has many──▶ Question
+ * Jackpardy boards and their slots. A board is an ARRANGEMENT: each slot places a
+ * library question at a (column, row) with a per-board value. Slots reference
+ * questions by id (reuse), they do not copy them.
+ * All routes require the host (mounted behind requireHost).
  *
  * Routes:
- *   GET    /api/boards                      list board summaries
- *   POST   /api/boards                      create board
- *   GET    /api/boards/:id                  full board (categories + questions)
- *   PUT    /api/boards/:id                  rename board
- *   DELETE /api/boards/:id                  delete board (cascades)
- *   POST   /api/boards/:id/categories       add category
- *   PUT    /api/categories/:id              update category
- *   DELETE /api/categories/:id              delete category (cascades)
- *   POST   /api/categories/:id/questions    add question
- *   PUT    /api/questions/:id               update question
- *   DELETE /api/questions/:id               delete question
+ *   GET    /api/boards                   list board summaries
+ *   POST   /api/boards                   create empty board
+ *   GET    /api/boards/:id               full board (slots + referenced questions)
+ *   PUT    /api/boards/:id               rename board
+ *   DELETE /api/boards/:id               delete board (cascades its slots, not questions)
+ *   POST   /api/boards/:id/slots         add a slot (place a question)
+ *   PUT    /api/slots/:id                update a slot (move / revalue / daily-double)
+ *   DELETE /api/slots/:id                remove a slot from its board
  */
 import { Router } from "express";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import {
   createBoardSchema,
   updateBoardSchema,
-  createCategorySchema,
-  updateCategorySchema,
-  createQuestionSchema,
-  updateQuestionSchema,
+  createSlotSchema,
+  updateSlotSchema,
 } from "../validation.js";
 
 export const boardsRouter = Router();
 
-// ---- Boards -------------------------------------------------------------
+// ---- Boards ----
 
 boardsRouter.get("/boards", async (_req, res) => {
-  const boards = await prisma.board.findMany({
+  const boards = await prisma.jackpardyBoard.findMany({
     orderBy: { updatedAt: "desc" },
-    include: { categories: { include: { _count: { select: { questions: true } } } } },
+    include: { _count: { select: { slots: true } } },
   });
   const summaries = boards.map((b) => ({
     id: b.id,
     name: b.name,
-    categoryCount: b.categories.length,
-    questionCount: b.categories.reduce((sum, c) => sum + c._count.questions, 0),
+    slotCount: b._count.slots,
     createdAt: b.createdAt.toISOString(),
     updatedAt: b.updatedAt.toISOString(),
   }));
@@ -54,18 +49,15 @@ boardsRouter.post("/boards", async (req, res) => {
     res.status(400).json({ error: "Invalid board", details: parsed.error.issues });
     return;
   }
-  const board = await prisma.board.create({ data: { name: parsed.data.name } });
+  const board = await prisma.jackpardyBoard.create({ data: { name: parsed.data.name } });
   res.status(201).json(board);
 });
 
 boardsRouter.get("/boards/:id", async (req, res) => {
-  const board = await prisma.board.findUnique({
+  const board = await prisma.jackpardyBoard.findUnique({
     where: { id: req.params.id },
     include: {
-      categories: {
-        orderBy: { order: "asc" },
-        include: { questions: { orderBy: { order: "asc" } } },
-      },
+      slots: { orderBy: [{ column: "asc" }, { row: "asc" }], include: { question: true } },
     },
   });
   if (!board) {
@@ -82,7 +74,7 @@ boardsRouter.put("/boards/:id", async (req, res) => {
     return;
   }
   try {
-    const board = await prisma.board.update({
+    const board = await prisma.jackpardyBoard.update({
       where: { id: req.params.id },
       data: { name: parsed.data.name },
     });
@@ -94,112 +86,82 @@ boardsRouter.put("/boards/:id", async (req, res) => {
 
 boardsRouter.delete("/boards/:id", async (req, res) => {
   try {
-    await prisma.board.delete({ where: { id: req.params.id } });
+    await prisma.jackpardyBoard.delete({ where: { id: req.params.id } });
     res.status(204).end();
   } catch {
     res.status(404).json({ error: "Board not found" });
   }
 });
 
-// ---- Categories ---------------------------------------------------------
+// ---- Slots ----
 
-boardsRouter.post("/boards/:id/categories", async (req, res) => {
-  const parsed = createCategorySchema.safeParse(req.body);
+boardsRouter.post("/boards/:id/slots", async (req, res) => {
+  const parsed = createSlotSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid category", details: parsed.error.issues });
+    res.status(400).json({ error: "Invalid slot", details: parsed.error.issues });
     return;
   }
-  const board = await prisma.board.findUnique({ where: { id: req.params.id } });
+  const board = await prisma.jackpardyBoard.findUnique({ where: { id: req.params.id } });
   if (!board) {
     res.status(404).json({ error: "Board not found" });
     return;
   }
-  const category = await prisma.category.create({
-    data: {
-      boardId: req.params.id,
-      name: parsed.data.name,
-      order: parsed.data.order ?? 0,
-    },
-  });
-  res.status(201).json(category);
-});
-
-boardsRouter.put("/categories/:id", async (req, res) => {
-  const parsed = updateCategorySchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid category", details: parsed.error.issues });
+  const question = await prisma.question.findUnique({ where: { id: parsed.data.questionId } });
+  if (!question) {
+    res.status(400).json({ error: "questionId does not exist" });
     return;
   }
   try {
-    const category = await prisma.category.update({
+    const slot = await prisma.boardSlot.create({
+      data: {
+        boardId: req.params.id,
+        questionId: parsed.data.questionId,
+        columnLabel: parsed.data.columnLabel,
+        column: parsed.data.column,
+        row: parsed.data.row,
+        value: parsed.data.value,
+        isDailyDouble: parsed.data.isDailyDouble ?? false,
+      },
+      include: { question: true },
+    });
+    res.status(201).json(slot);
+  } catch (err) {
+    // @@unique([boardId, column, row]) violation -> P2002: position already taken.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      res.status(409).json({ error: "That board position is already occupied." });
+      return;
+    }
+    throw err;
+  }
+});
+
+boardsRouter.put("/slots/:id", async (req, res) => {
+  const parsed = updateSlotSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid slot", details: parsed.error.issues });
+    return;
+  }
+  try {
+    const slot = await prisma.boardSlot.update({
       where: { id: req.params.id },
       data: parsed.data,
+      include: { question: true },
     });
-    res.json(category);
-  } catch {
-    res.status(404).json({ error: "Category not found" });
+    res.json(slot);
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      res.status(409).json({ error: "That board position is already occupied." });
+      return;
+    }
+    res.status(404).json({ error: "Slot not found" });
   }
 });
 
-boardsRouter.delete("/categories/:id", async (req, res) => {
+boardsRouter.delete("/slots/:id", async (req, res) => {
   try {
-    await prisma.category.delete({ where: { id: req.params.id } });
+    await prisma.boardSlot.delete({ where: { id: req.params.id } });
     res.status(204).end();
   } catch {
-    res.status(404).json({ error: "Category not found" });
-  }
-});
-
-// ---- Questions ----------------------------------------------------------
-
-boardsRouter.post("/categories/:id/questions", async (req, res) => {
-  const parsed = createQuestionSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid question", details: parsed.error.issues });
-    return;
-  }
-  const category = await prisma.category.findUnique({ where: { id: req.params.id } });
-  if (!category) {
-    res.status(404).json({ error: "Category not found" });
-    return;
-  }
-  const question = await prisma.question.create({
-    data: {
-      categoryId: req.params.id,
-      type: parsed.data.type,
-      prompt: parsed.data.prompt,
-      mediaUrl: parsed.data.mediaUrl,
-      answer: parsed.data.answer,
-      value: parsed.data.value,
-      isDailyDouble: parsed.data.isDailyDouble ?? false,
-      order: parsed.data.order ?? 0,
-    },
-  });
-  res.status(201).json(question);
-});
-
-boardsRouter.put("/questions/:id", async (req, res) => {
-  const parsed = updateQuestionSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid question", details: parsed.error.issues });
-    return;
-  }
-  try {
-    const question = await prisma.question.update({
-      where: { id: req.params.id },
-      data: parsed.data,
-    });
-    res.json(question);
-  } catch {
-    res.status(404).json({ error: "Question not found" });
-  }
-});
-
-boardsRouter.delete("/questions/:id", async (req, res) => {
-  try {
-    await prisma.question.delete({ where: { id: req.params.id } });
-    res.status(204).end();
-  } catch {
-    res.status(404).json({ error: "Question not found" });
+    res.status(404).json({ error: "Slot not found" });
   }
 });

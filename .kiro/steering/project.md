@@ -41,6 +41,30 @@ are added later behind a shared `GameMode` abstraction (Strategy pattern).
   steal-on-wrong opens the buzzer to everyone (including teammates).
 - **Host overrides:** host can set any player's score, award bonus points, reassign/kick.
 
+## Content model (Option A — locked)
+- Content is a **flat, reusable library per content type**, decoupled from how a game uses it.
+- Trivia library: `Category` (a reusable tag) has many `Question`s.
+- A `JackpardyBoard` is an **arrangement**: it has `BoardSlot`s, each placing a library
+  question at a (column, row) with a per-board `value` and Daily-Double flag.
+- Slots **reference** questions by id (reuse) — they do NOT copy. Editing a question updates
+  it everywhere it's used. Deleting a question is blocked (DB `Restrict`) while it's on a board.
+- A question's `defaultValue` is a suggestion; the real on-board value lives on the slot, so the
+  same question can be worth different amounts on different boards.
+- Each future mode owns its OWN content type (e.g. a `RouletteCard` library); the trivia
+  library is not forced to serve shapes it doesn't fit.
+
+## Game mode 2: Roulette (future — researched, NOT yet built)
+Based on Dropout's Game Changer "Rulette"/"Rulette 2". Mechanics (for later design):
+- Players spin a wheel; each spin yields a **rule**, a **prompt**, or a **modifier** card.
+- Rules attach to the spinning player and accumulate; they must obey all held rules.
+- Prompts are things players act out while obeying their current rules.
+- Modifiers alter existing rules.
+- If a player catches another breaking one of their rules, they tattle to the host, gain a
+  point, and transfer one of their rules onto the breaker. If the host catches it first, the
+  breaker just loses a point (no transfer).
+- Confirms the `GameMode` boundary is drawn high: the session engine owns players/scores/host;
+  each mode owns its content + gameplay. Buzzers are Jackpardy-specific; wheel/rules are Roulette-specific.
+
 ## Jackpardy (mode 1) rules
 - Board of categories × point values.
 - Question types: text, image, audio, video. Answers are verbal (host-judged) except Final.

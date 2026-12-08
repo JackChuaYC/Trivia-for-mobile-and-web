@@ -1,12 +1,21 @@
-// Prisma schema. This file defines the persistent data model (the question bank).
-// Live game state (players, buzzes, scores during a game) is NOT here — it lives
-// in server memory while a session runs. Only durable data belongs in the DB.
+// Prisma schema. Defines the PERSISTENT data model. Live game state (players,
+// buzzes, scores during a game) lives in server memory, not here.
+//
+// CONTENT MODEL (Option A — flat, reusable library + arrangement layer):
+//
+//   Category ──has many──▶ Question         (the flat, reusable library)
+//
+//   JackpardyBoard ──has many──▶ BoardSlot ──references──▶ Question
+//
+// A Question lives ONCE in the library (tagged by Category) and can be placed on
+// many boards via BoardSlot. A BoardSlot REFERENCES a Question by id (it does not
+// copy it), so editing a question updates it everywhere it is used.
+//
+// Each future game mode owns its OWN content type (e.g. a RouletteCard library),
+// so this trivia library is not forced to serve mode shapes it doesn't fit.
 //
 // Provider is sqlite for now. Switching to Postgres later = change `provider`
 // and DATABASE_URL only; the models below stay the same.
-//
-// Model: a Board is a complete Jackpardy game the host authors. It has ordered
-// Categories (board columns); each Category has Questions at ascending point values.
 
 generator client {
   provider = "prisma-client-js"
@@ -17,37 +26,56 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// A named, playable Jackpardy board (e.g. "Movie Night").
-model Board {
-  id         String     @id @default(cuid())
-  name       String
-  categories Category[]
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
-}
-
-// A board column grouping questions. Belongs to exactly one Board.
+// A reusable grouping/tag for questions (e.g. "Movies", "Science").
 model Category {
   id        String     @id @default(cuid())
-  board     Board      @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  boardId   String
   name      String
-  order     Int        @default(0)
   questions Question[]
   createdAt DateTime   @default(now())
 }
 
-// A single clue. `answer` is only ever sent to the host client, never to players.
+// A reusable clue in the flat library. `answer` is only ever sent to the host.
+// `value` here is a suggested default; the actual on-board value lives on BoardSlot,
+// so the same question can be worth different amounts on different boards.
 model Question {
-  id            String   @id @default(cuid())
-  category      Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  id            String      @id @default(cuid())
+  category      Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   categoryId    String
-  type          String   // "text" | "image" | "audio" | "video" (validated in app layer)
+  type          String      // "text" | "image" | "audio" | "video" (validated in app layer)
   prompt        String
   mediaUrl      String?
   answer        String
-  value         Int
-  isDailyDouble Boolean  @default(false)
-  order         Int      @default(0)
-  createdAt     DateTime @default(now())
+  defaultValue  Int         @default(100)
+  slots         BoardSlot[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+// A named, playable Jackpardy game: an arrangement of slots that reference questions.
+model JackpardyBoard {
+  id        String      @id @default(cuid())
+  name      String
+  slots     BoardSlot[]
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+}
+
+// Places a library Question at a (column, row) position on one board, with the
+// point value and Daily-Double flag for THIS board. References the question; does
+// not copy it. A column maps to a category heading; rows are ascending values.
+model BoardSlot {
+  id            String         @id @default(cuid())
+  board         JackpardyBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId       String
+  question      Question       @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  questionId    String
+  // Column heading text shown on the board (usually the question's category name,
+  // but stored per board so a board's columns are stable even if a question is retagged).
+  columnLabel   String
+  column        Int            // 0-based column index (which category column)
+  row           Int            // 0-based row index (position within the column)
+  value         Int            // point value for this slot on this board
+  isDailyDouble Boolean        @default(false)
+
+  @@unique([boardId, column, row])
 }
