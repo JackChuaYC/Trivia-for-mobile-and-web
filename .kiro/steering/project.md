@@ -65,6 +65,20 @@ Based on Dropout's Game Changer "Rulette"/"Rulette 2". Mechanics (for later desi
 - Confirms the `GameMode` boundary is drawn high: the session engine owns players/scores/host;
   each mode owns its content + gameplay. Buzzers are Jackpardy-specific; wheel/rules are Roulette-specific.
 
+## Session & lobby rules (Phase 3 — locked)
+- **Room codes:** 4-letter uppercase (e.g. "WXYZ"). Easy to read aloud / type on a phone.
+- **Join:** same web app, role-based screens. Host displays a QR code encoding the LAN-IP
+  join URL + room code; players scan or type the code.
+- **Teams before start:** players self-serve — create/join/switch teams freely; unlimited size.
+- **Start does NOT hard-freeze the room.** It freezes *player self-service* team switching, but:
+  - **Late joiners ARE allowed** at any time (even mid-game). A late joiner enters with no team
+    and 0 score; the **host** then assigns their team and adjusts points as needed.
+  - The **host** can always move any player between teams and set/adjust scores (full override),
+    before and after start.
+- **Reconnect identity:** on first join the server issues a secret token stored in the phone's
+  localStorage; reconnecting presents it to reclaim the exact seat + score (anti-hijack). The
+  host may still reassign/kick.
+
 ## Jackpardy (mode 1) rules
 - Board of categories × point values.
 - Question types: text, image, audio, video. Answers are verbal (host-judged) except Final.

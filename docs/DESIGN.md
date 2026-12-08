@@ -62,6 +62,43 @@ Plain CSS, no framework (learning project). React + Vite. Structure:
 - `components/Boards.tsx` + `BoardEditor.tsx` — create boards, place library
   questions into a visual grid (columns × value rows).
 
+## Live sessions (Phase 3)
+
+Real-time session layer over Socket.IO. The server is authoritative; clients render
+snapshots and send intents.
+
+```
+Host browser ─┐                              ┌─ GameSession (in-memory, authoritative)
+Player phone ─┼─ Socket.IO room (= roomCode) ┤   players, teams, scores, started
+Player phone ─┘                              └─ snapshot() broadcast on every change
+```
+
+- **GameSession** (`server/src/session/GameSession.ts`): the authoritative state for one
+  live game. Holds players (each with a secret reconnect token + current socket), teams,
+  scores, and the `started` flag. `snapshot()` strips secrets before broadcast. Mode-agnostic
+  so a `GameMode` attaches in Phase 5.
+- **SessionStore** (`SessionStore.ts`): in-memory registry keyed by room code; generates
+  unique 4-letter codes (alphabet excludes I/O to avoid 1/0 confusion).
+- **handlers** (`handlers.ts`): maps Socket.IO events to state mutations, then broadcasts to
+  the room. Host events require the host token; player events are scoped by the socket's seat.
+- **Rooms:** the Socket.IO room name is the room code, so `io.to(roomCode).emit()` reaches
+  exactly that session.
+
+### Lobby rules
+- Room codes: 4-letter uppercase. Host shows a QR encoding `<origin>/?join=CODE` (uses the
+  host's own origin, so a LAN phone reaches the right machine — not `localhost`).
+- Before start: players self-serve teams (create/join/switch/solo), unlimited size.
+- Start locks *player* team self-service only. **Late joiners allowed any time**; they enter
+  with no team + 0 score and the host assigns team/score. Host override (assign team, set/adjust
+  score, kick) works before and after start.
+- Reconnect: first join issues a secret token stored in the phone's localStorage; reconnect
+  presents it to reclaim the exact seat + score. Disconnect keeps the seat (marked offline).
+
+### Dev CORS
+`server/src/config.ts` `corsOrigin`: in development, allows any localhost/127.0.0.1/private-LAN
+origin (so phones on the same wifi work without editing CLIENT_ORIGIN); in production, strict
+allow-list only.
+
 ## Security note
 
 The `answer` field is only returned by host-authenticated routes. Players (added in

@@ -1,0 +1,273 @@
+import { useEffect, useState } from "react";
+import type { Player } from "@jackpardy/shared";
+import { useSession } from "../useSession.js";
+
+const PLAYER_TOKEN_KEY = "jackpardy.playerToken";
+const PLAYER_ROOM_KEY = "jackpardy.playerRoom";
+
+/**
+ * Player-facing app (phone). Flow: enter room code + name -> lobby. The reconnect
+ * token is stored in localStorage so refreshing/reconnecting reclaims the same seat.
+ */
+export function PlayerApp({ initialRoom }: { initialRoom?: string }) {
+  const s = useSession();
+  const [joined, setJoined] = useState(false);
+  const [myId, setMyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Auto-reconnect: if we have a stored token for a room, reclaim the seat on connect.
+  useEffect(() => {
+    if (joined || !s.connected) return;
+    const token = localStorage.getItem(PLAYER_TOKEN_KEY);
+    const room = localStorage.getItem(PLAYER_ROOM_KEY);
+    if (token && room) {
+      void s.joinSession(room, "", token).then((res) => {
+        if (res.ok) {
+          setMyId(res.playerId);
+          setJoined(true);
+        } else {
+          // Stale seat (session ended). Clear and show the join form.
+          localStorage.removeItem(PLAYER_TOKEN_KEY);
+          localStorage.removeItem(PLAYER_ROOM_KEY);
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.connected]);
+
+  if (s.closedReason) {
+    return (
+      <div className="center">
+        <div className="card stack" style={{ maxWidth: 360 }}>
+          <h2>Session ended</h2>
+          <p className="muted">{s.closedReason}</p>
+          <button
+            className="btn"
+            onClick={() => {
+              localStorage.removeItem(PLAYER_TOKEN_KEY);
+              localStorage.removeItem(PLAYER_ROOM_KEY);
+              s.clearClosed();
+              setJoined(false);
+              setMyId(null);
+            }}
+          >
+            Back to join
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!joined) {
+    return (
+      <JoinForm
+        initialRoom={initialRoom}
+        connected={s.connected}
+        error={error}
+        onJoin={async (room, name) => {
+          setError(null);
+          const res = await s.joinSession(room.toUpperCase(), name);
+          if (res.ok) {
+            localStorage.setItem(PLAYER_TOKEN_KEY, res.token);
+            localStorage.setItem(PLAYER_ROOM_KEY, room.toUpperCase());
+            setMyId(res.playerId);
+            setJoined(true);
+          } else {
+            setError(res.message);
+          }
+        }}
+      />
+    );
+  }
+
+  return <Lobby session={s} myId={myId} />;
+}
+
+function JoinForm({
+  initialRoom,
+  connected,
+  error,
+  onJoin,
+}: {
+  initialRoom?: string;
+  connected: boolean;
+  error: string | null;
+  onJoin: (room: string, name: string) => void;
+}) {
+  const [room, setRoom] = useState(initialRoom ?? "");
+  const [name, setName] = useState("");
+  return (
+    <div className="center stack" style={{ gap: 16 }}>
+      {/* Stand-in logo. Looks like a brand mark to players; clicking it opens the
+          host screen. A discreet host entrance — no visible "Host" label for players. */}
+      <button
+        className="logo-mark"
+        title="Jackpardy"
+        aria-label="Host access"
+        onClick={() => { window.location.href = "/host"; }}
+      >
+        JP
+      </button>
+      <form
+        className="card stack"
+        style={{ maxWidth: 360 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onJoin(room, name);
+        }}
+      >
+        <h1>Join Jackpardy</h1>
+        {error && <div className="error">{error}</div>}
+        <div>
+          <label>Room code</label>
+          <input
+            value={room}
+            onChange={(e) => setRoom(e.target.value.toUpperCase())}
+            maxLength={4}
+            placeholder="ABCD"
+            style={{ textTransform: "uppercase", letterSpacing: "0.3em" }}
+            autoFocus={!initialRoom}
+          />
+        </div>
+        <div>
+          <label>Your name</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus={!!initialRoom} />
+        </div>
+        <button className="btn" type="submit" disabled={!connected || !room || !name.trim()}>
+          {connected ? "Join" : "Connecting…"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Lobby({
+  session,
+  myId,
+}: {
+  session: ReturnType<typeof useSession>;
+  myId: string | null;
+}) {
+  const snap = session.snapshot;
+  const [newTeam, setNewTeam] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  if (!snap) return <div className="center"><p className="muted">Loading lobby…</p></div>;
+
+  const me = snap.players.find((p) => p.id === myId) ?? null;
+  const started = snap.started;
+
+  async function createTeam(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTeam.trim()) return;
+    const res = await session.createTeam(newTeam.trim());
+    if (res.ok) setNewTeam("");
+    else setError(res.message);
+  }
+
+  async function joinTeam(teamId: string | null) {
+    const res = await session.joinTeam(teamId);
+    if (!res.ok) setError(res.message);
+  }
+
+  // Group players by team for the roster display.
+  const byTeam = new Map<string | null, Player[]>();
+  for (const p of snap.players) {
+    const key = p.teamId;
+    if (!byTeam.has(key)) byTeam.set(key, []);
+    byTeam.get(key)!.push(p);
+  }
+
+  return (
+    <div className="container stack">
+      <header className="row">
+        <h1 style={{ margin: 0 }}>Lobby</h1>
+        <div className="spacer" />
+        <span className="pill">Room {snap.roomCode}</span>
+      </header>
+
+      {error && <div className="error">{error}</div>}
+
+      <div className="card score-card">
+        <div className="stack" style={{ gap: 2 }}>
+          <span className="muted" style={{ fontSize: "0.85rem" }}>Your score</span>
+          <span className="score-big">{me?.score ?? 0}</span>
+          <div className="row-wrap" style={{ marginTop: 4 }}>
+            <span style={{ fontWeight: 600 }}>{me?.name ?? "—"}</span>
+            <span className="pill">{me?.teamId ? teamName(snap, me.teamId) : "Solo"}</span>
+          </div>
+        </div>
+      </div>
+      {started && (
+        <p className="muted" style={{ fontSize: "0.85rem" }}>
+          The game has started. Ask the host if you need a team change.
+        </p>
+      )}
+
+      {!started && (
+        <div className="card stack">
+          <h2>Select team</h2>
+          <div className="team-select">
+            <button
+              className={`team-option ${me?.teamId == null ? "active" : ""}`}
+              onClick={() => joinTeam(null)}
+            >
+              Solo
+            </button>
+            {snap.teams.map((t) => (
+              <button
+                key={t.id}
+                className={`team-option ${me?.teamId === t.id ? "active" : ""}`}
+                onClick={() => joinTeam(t.id)}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+          <form className="row" onSubmit={createTeam}>
+            <input
+              placeholder="Create a new team"
+              value={newTeam}
+              onChange={(e) => setNewTeam(e.target.value)}
+            />
+            <button className="btn" type="submit">Create</button>
+          </form>
+        </div>
+      )}
+
+      <div className="card stack">
+        <h2>Everyone ({snap.players.length})</h2>
+        {snap.teams.map((t) => (
+          <div key={t.id} className="stack">
+            <strong>{t.name}</strong>
+            {(byTeam.get(t.id) ?? []).map((p) => (
+              <PlayerRow key={p.id} player={p} isYou={p.id === myId} />
+            ))}
+            {(byTeam.get(t.id) ?? []).length === 0 && <span className="muted">— empty —</span>}
+          </div>
+        ))}
+        <div className="stack">
+          <strong>Solo</strong>
+          {(byTeam.get(null) ?? []).map((p) => (
+            <PlayerRow key={p.id} player={p} isYou={p.id === myId} />
+          ))}
+          {(byTeam.get(null) ?? []).length === 0 && <span className="muted">— none —</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PlayerRow({ player, isYou }: { player: Player; isYou: boolean }) {
+  return (
+    <div className="row-wrap" style={{ paddingLeft: 12 }}>
+      <span>{player.name}{isYou ? " (you)" : ""}</span>
+      {!player.connected && <span className="pill">offline</span>}
+      <span className="pill">{player.score}</span>
+    </div>
+  );
+}
+
+function teamName(snap: { teams: { id: string; name: string }[] }, id: string): string {
+  return snap.teams.find((t) => t.id === id)?.name ?? "Team";
+}

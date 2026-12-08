@@ -1,0 +1,165 @@
+import { useMemo, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import type { Player, Team } from "@jackpardy/shared";
+import { getToken } from "../api.js";
+import { useSession } from "../useSession.js";
+
+/**
+ * Host's live session screen. Starts a session, shows the room code + QR for players
+ * to join, and a roster with full host controls (assign team, adjust/set score, kick).
+ */
+export function HostSession() {
+  const s = useSession();
+  const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const hostToken = getToken() ?? "";
+
+  // The URL players open to join. Points at the default (player) route with the code
+  // pre-filled. Uses the host's own origin, so a phone scanning the QR on the same LAN
+  // reaches the right machine (not "localhost").
+  const joinUrl = useMemo(() => {
+    return roomCode ? `${window.location.origin}/?code=${roomCode}` : "";
+  }, [roomCode]);
+
+  async function start() {
+    setError(null);
+    const res = await s.createSession(hostToken);
+    if (res.ok) setRoomCode(res.roomCode);
+    else setError(res.message);
+  }
+
+  async function startGame() {
+    const res = await s.startGame(hostToken);
+    if (!res.ok) setError(res.message);
+  }
+
+  async function endSession() {
+    if (!confirm("End this session for everyone?")) return;
+    const res = await s.closeSession(hostToken);
+    if (res.ok) setRoomCode(null);
+    else setError(res.message);
+  }
+
+  if (!roomCode) {
+    return (
+      <div className="card stack">
+        <h2>Live Session</h2>
+        {error && <div className="error">{error}</div>}
+        <p className="muted">
+          Start a session to get a room code and QR code. Players join from their phones.
+        </p>
+        <button className="btn" onClick={start} disabled={!s.connected}>
+          {s.connected ? "Start a session" : "Connecting…"}
+        </button>
+      </div>
+    );
+  }
+
+  const snap = s.snapshot;
+  const started = snap?.started ?? false;
+
+  return (
+    <div className="stack">
+      {error && <div className="error">{error}</div>}
+      <div className="grid-2">
+        {/* Join info */}
+        <div className="card stack">
+          <h2>Room code</h2>
+          <div style={{ fontSize: "2.5rem", fontWeight: 800, letterSpacing: "0.3em" }}>
+            {roomCode}
+          </div>
+          <div style={{ background: "white", padding: 12, borderRadius: 8, width: "fit-content" }}>
+            <QRCodeSVG value={joinUrl} size={160} />
+          </div>
+          <p className="muted" style={{ fontSize: "0.8rem" }}>
+            Scan the QR, or open <strong>{window.location.host}</strong> and enter the
+            code. Players must be on the same network.
+          </p>
+          <div className="row-wrap">
+            {!started ? (
+              <button className="btn" onClick={startGame}>Start game</button>
+            ) : (
+              <span className="pill">Game started</span>
+            )}
+            <button className="btn danger" onClick={endSession}>End session</button>
+          </div>
+        </div>
+
+        {/* Roster + controls */}
+        <div className="card stack">
+          <h2>Players ({snap?.players.length ?? 0})</h2>
+          {started && (
+            <p className="muted" style={{ fontSize: "0.8rem" }}>
+              Game started — players can't switch teams now, but you still can below.
+            </p>
+          )}
+          <Roster
+            players={snap?.players ?? []}
+            teams={snap?.teams ?? []}
+            onAssign={(pid, tid) => s.assignTeam(hostToken, pid, tid)}
+            onAdjust={(pid, delta) => s.adjustScore(hostToken, pid, delta)}
+            onSet={(pid, score) => s.setScore(hostToken, pid, score)}
+            onKick={(pid) => s.kick(hostToken, pid)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Roster({
+  players,
+  teams,
+  onAssign,
+  onAdjust,
+  onSet,
+  onKick,
+}: {
+  players: Player[];
+  teams: Team[];
+  onAssign: (playerId: string, teamId: string | null) => void;
+  onAdjust: (playerId: string, delta: number) => void;
+  onSet: (playerId: string, score: number) => void;
+  onKick: (playerId: string) => void;
+}) {
+  if (players.length === 0) return <p className="muted">No players yet.</p>;
+  return (
+    <div className="stack">
+      {players.map((p) => (
+        <div key={p.id} className="card" style={{ padding: "8px 12px" }}>
+          <div className="row-wrap">
+            <span style={{ fontWeight: 600 }}>{p.name}</span>
+            {!p.connected && <span className="pill">offline</span>}
+            <span className="pill">{p.score} pts</span>
+            <div className="spacer" />
+            <button className="btn danger small" onClick={() => onKick(p.id)}>Kick</button>
+          </div>
+          <div className="row-wrap" style={{ marginTop: 6 }}>
+            <label style={{ margin: 0 }}>Team</label>
+            <select
+              value={p.teamId ?? ""}
+              onChange={(e) => onAssign(p.id, e.target.value || null)}
+              style={{ width: "auto" }}
+            >
+              <option value="">Solo</option>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+            <button className="btn secondary small" onClick={() => onAdjust(p.id, 100)}>+100</button>
+            <button className="btn secondary small" onClick={() => onAdjust(p.id, -100)}>-100</button>
+            <button
+              className="btn secondary small"
+              onClick={() => {
+                const v = prompt(`Set ${p.name}'s score to:`, String(p.score));
+                if (v !== null && !Number.isNaN(Number(v))) onSet(p.id, Number(v));
+              }}
+            >
+              Set…
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
