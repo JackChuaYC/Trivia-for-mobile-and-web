@@ -97,7 +97,7 @@ function JoinForm({
   const [room, setRoom] = useState(initialRoom ?? "");
   const [name, setName] = useState("");
   return (
-    <div className="center stack" style={{ gap: 16 }}>
+    <div className="join-screen">
       {/* Stand-in logo. Looks like a brand mark to players; clicking it opens the
           host screen. A discreet host entrance — no visible "Host" label for players. */}
       <button

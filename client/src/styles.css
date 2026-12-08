@@ -112,6 +112,17 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
 }
 .muted { color: var(--text-muted); }
 .center { min-height: 100vh; display: grid; place-items: center; padding: var(--space); }
+/* Join screen: center the logo + form together as one group, with a small gap
+   between them (fixes the large gap caused by mixing grid-center with a flex column). */
+.join-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: var(--space);
+}
 .login-card { width: 100%; max-width: 360px; }
 
 /* Jackpardy board grid (editor preview) */
