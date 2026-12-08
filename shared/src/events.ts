@@ -11,6 +11,25 @@
 
 import type { Player, Team } from "./domain.js";
 
+/**
+ * Buzzer phase:
+ *  - "idle":   buzzer not active; nobody can buzz.
+ *  - "armed":  buzzers live; the first player to buzz wins.
+ *  - "locked": someone buzzed first (winnerId set); others locked out pending host judging.
+ */
+export type BuzzerPhase = "idle" | "armed" | "locked";
+
+/** Public buzzer state broadcast to the room. */
+export interface BuzzerState {
+  phase: BuzzerPhase;
+  /** The player who buzzed first this round (set when phase === "locked"). */
+  winnerId: string | null;
+  /** Ordered player ids by server arrival time (host-only detail; empty for players). */
+  order: string[];
+  /** Players locked out of the current (re-opened) round, e.g. after a wrong answer. */
+  lockedOut: string[];
+}
+
 /** Full state of a session that every member renders. The server is authoritative;
  *  clients only display this. Broadcast whenever anything changes. */
 export interface SessionSnapshot {
@@ -19,6 +38,8 @@ export interface SessionSnapshot {
   teams: Team[];
   /** true once the host has started the game (self-service team changes then lock). */
   started: boolean;
+  /** current buzzer state. */
+  buzzer: BuzzerState;
   /** id of the player this snapshot is being sent to, when the recipient is a player. */
   youId?: string;
 }
@@ -94,6 +115,27 @@ export interface ClientToServerEvents {
   /** Player joins an existing team (or null = go solo). Only allowed before start. */
   "player:joinTeam": (
     payload: { teamId: string | null },
+    ack: (res: Ack) => void
+  ) => void;
+
+  // ---- Buzzer (Phase 4) ----
+
+  /** Host arms the buzzer: buzzers go live, lockout/winner reset. */
+  "host:armBuzzer": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host resets the buzzer to idle (clears winner + any lockouts). */
+  "host:resetBuzzer": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host re-opens buzzing after a wrong answer: the previous winner is locked out,
+   *  the buzzer re-arms for everyone else. */
+  "host:reopenBuzzer": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** A player hits their buzzer. The server stamps arrival order and picks the winner. */
+  "player:buzz": (ack: (res: Ack<{ winner: boolean }>) => void) => void;
+
+  /** A read-only big-screen board display attaches to a session by room code. */
+  "board:join": (
+    payload: { roomCode: string },
     ack: (res: Ack) => void
   ) => void;
 }
