@@ -72,11 +72,8 @@ export function Library() {
             {categories.map((c) => (
               <div
                 key={c.id}
-                className={`row card ${c.id === selectedId ? "" : ""}`}
-                style={{
-                  padding: "8px 12px",
-                  borderColor: c.id === selectedId ? "var(--accent)" : "var(--border)",
-                }}
+                className={`list-item ${c.id === selectedId ? "selected" : ""}`}
+                style={{ flexDirection: "row", alignItems: "center" }}
               >
                 <button
                   className="btn secondary small"
@@ -206,10 +203,10 @@ function QuestionEditor({
       <div className="stack">
         {category.questions.length === 0 && <p className="muted">No questions yet.</p>}
         {category.questions.map((q) => (
-          <div key={q.id} className="card" style={{ padding: "8px 12px" }}>
+          <div key={q.id} className="list-item">
             <div className="row-wrap">
               <span className="pill">{q.type}</span>
-              <span className="pill">{q.defaultValue}</span>
+              <span className="pill gold">{q.defaultValue}</span>
               <span style={{ flex: 1 }}>{q.prompt}</span>
               <button className="btn danger small" onClick={() => removeQuestion(q)}>
                 Delete

@@ -64,11 +64,15 @@ export function HostSession() {
       <div className="grid-2">
         {/* Join info */}
         <div className="card stack">
-          <h2>Room code</h2>
-          <div style={{ fontSize: "2.5rem", fontWeight: 800, letterSpacing: "0.3em" }}>
-            {roomCode}
+          <div className="row">
+            <h2 style={{ margin: 0 }}>Room code</h2>
+            <div className="spacer" />
+            <span className={`pill ${started ? "live" : ""}`}>
+              {started ? "● Live" : "Lobby open"}
+            </span>
           </div>
-          <div style={{ background: "white", padding: 12, borderRadius: 8, width: "fit-content" }}>
+          <div className="room-code-display">{roomCode}</div>
+          <div style={{ background: "white", padding: 12, borderRadius: "var(--radius-sm)", width: "fit-content" }}>
             <QRCodeSVG value={joinUrl} size={160} />
           </div>
           <p className="muted" style={{ fontSize: "0.8rem" }}>
@@ -76,11 +80,7 @@ export function HostSession() {
             code. Players must be on the same network.
           </p>
           <div className="row-wrap">
-            {!started ? (
-              <button className="btn" onClick={startGame}>Start game</button>
-            ) : (
-              <span className="pill">Game started</span>
-            )}
+            {!started && <button className="btn" onClick={startGame}>Start game</button>}
             <button className="btn danger" onClick={endSession}>End session</button>
           </div>
         </div>
@@ -126,11 +126,11 @@ function Roster({
   return (
     <div className="stack">
       {players.map((p) => (
-        <div key={p.id} className="card" style={{ padding: "8px 12px" }}>
+        <div key={p.id} className="list-item">
           <div className="row-wrap">
+            <span className={`status-dot ${p.connected ? "on" : "off"}`} />
             <span style={{ fontWeight: 600 }}>{p.name}</span>
-            {!p.connected && <span className="pill">offline</span>}
-            <span className="pill">{p.score} pts</span>
+            <span className="pill gold">{p.score} pts</span>
             <div className="spacer" />
             <button className="btn danger small" onClick={() => onKick(p.id)}>Kick</button>
           </div>
