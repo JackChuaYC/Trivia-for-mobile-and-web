@@ -1,0 +1,146 @@
+/* Plain CSS for the host app. Organized as:
+   1) design tokens (variables)  2) base  3) layout  4) components.
+   Kept deliberately simple and readable — no framework. */
+
+/* ---- 1) Design tokens ---- */
+:root {
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --surface-2: #334155;
+  --border: #475569;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --success: #16a34a;
+  --space: 8px;
+  --radius: 8px;
+  --font: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+/* ---- 2) Base ---- */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+h1, h2, h3 { margin: 0 0 var(--space) 0; }
+button { font-family: inherit; cursor: pointer; }
+input, select, textarea {
+  font-family: inherit;
+  font-size: 1rem;
+  padding: calc(var(--space) * 1.25);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  width: 100%;
+}
+label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 4px; }
+
+/* ---- 3) Layout ---- */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--space) * 2) calc(var(--space) * 3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.container { max-width: 1100px; margin: 0 auto; padding: calc(var(--space) * 3); }
+.tabs { display: flex; gap: var(--space); margin-bottom: calc(var(--space) * 3); }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space) * 2); }
+.stack { display: flex; flex-direction: column; gap: var(--space); }
+.row { display: flex; gap: var(--space); align-items: center; }
+.row-wrap { display: flex; gap: var(--space); flex-wrap: wrap; align-items: center; }
+.spacer { flex: 1; }
+
+/* ---- 4) Components ---- */
+.btn {
+  padding: calc(var(--space) * 1.25) calc(var(--space) * 2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+.btn:hover { background: var(--accent-hover); }
+.btn.secondary { background: var(--surface-2); border-color: var(--border); }
+.btn.secondary:hover { background: var(--border); }
+.btn.danger { background: var(--danger); }
+.btn.danger:hover { background: var(--danger-hover); }
+.btn.small { padding: 4px 10px; font-size: 0.8rem; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: calc(var(--space) * 2);
+}
+.tab {
+  padding: calc(var(--space) * 1.25) calc(var(--space) * 2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.pill.dd { background: #a16207; color: #fef3c7; }
+
+.error {
+  background: #7f1d1d;
+  color: #fecaca;
+  padding: var(--space) calc(var(--space) * 1.5);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+.muted { color: var(--text-muted); }
+.center { min-height: 100vh; display: grid; place-items: center; padding: var(--space); }
+.login-card { width: 100%; max-width: 360px; }
+
+/* Jackpardy board grid (editor preview) */
+.board-grid { display: grid; gap: 4px; margin-top: var(--space); }
+.board-cell {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  min-height: 64px;
+  padding: 6px;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+.board-cell.empty { background: transparent; border-style: dashed; color: var(--text-muted); align-items: center; justify-content: center; }
+.board-cell .val { font-weight: 700; color: #fbbf24; }
+.board-head {
+  background: var(--accent);
+  color: white;
+  text-align: center;
+  padding: 6px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+/* Responsive: stack the two-column library on narrow screens */
+@media (max-width: 760px) {
+  .grid-2 { grid-template-columns: 1fr; }
+}
