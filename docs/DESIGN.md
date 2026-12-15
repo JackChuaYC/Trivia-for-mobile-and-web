@@ -123,6 +123,32 @@ arrival order and declares one winner. No client timing is trusted.
   and renders public state (scores, team totals, buzz banner). No controls, no answers. The
   board grid + active clue are added in Phase 5.
 
+## Jackpardy game flow (Phase 5)
+
+Built behind a `GameMode` interface (Strategy). `GameSession` stays generic (players,
+teams, buzzer, scores) and holds an optional `mode`; `JackpardyMode` owns the game flow and
+contributes a role-aware `view()` to the snapshot.
+
+```
+GameSession ── mode: GameMode ──▶ JackpardyMode (board cells, active clue, phase)
+   snapshot.game = mode.view({ isHost })   // host view includes the clue answer; others don't
+```
+
+### PR 5a (board + clue + scoring)
+- `host:loadBoard` → server loads a JackpardyBoard (Prisma) into a new `JackpardyMode`.
+- `host:selectClue` → reveals a clue (phase "clue"); `host:closeClue` → back to board.
+- `host:judge { playerId, correct, amount? }` → `JackpardyMode.judgeActive` returns the signed
+  delta (+value / -value, or `amount` if given); the session applies it, marks the clue used,
+  resets the buzzer. Host does all clicking; players only buzz.
+- The clue `answer` is included only in the host's snapshot view, never players/board.
+
+### Three displays in play
+- `/host`: board picker → clickable grid → clue view with answer + arm buzzer + Correct/Wrong/custom.
+- `/`: player sees the clue text + buzzer.
+- `/board`: public grid (used cells darken) and the revealed clue with media — never the answer.
+
+PR 5b adds Daily Double wagers + automatic steal-on-wrong. PR 5c adds Final Jackpardy.
+
 ## Security note
 
 The `answer` field is only returned by host-authenticated routes. Players (added in

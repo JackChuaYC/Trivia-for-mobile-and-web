@@ -131,6 +131,25 @@ export function useSession() {
     []
   );
 
+  // ---- Jackpardy game flow ----
+  const loadBoard = useCallback(
+    (hostToken: string, boardId: string) => emitAck("host:loadBoard", { hostToken, boardId }),
+    []
+  );
+  const selectClue = useCallback(
+    (hostToken: string, slotId: string) => emitAck("host:selectClue", { hostToken, slotId }),
+    []
+  );
+  const closeClue = useCallback(
+    (hostToken: string) => emitAck("host:closeClue", { hostToken }),
+    []
+  );
+  const judge = useCallback(
+    (hostToken: string, playerId: string, correct: boolean, amount?: number) =>
+      emitAck("host:judge", { hostToken, playerId, correct, amount }),
+    []
+  );
+
   return {
     snapshot,
     closedReason,
@@ -156,5 +175,10 @@ export function useSession() {
     buzz,
     // board
     joinBoard,
+    // jackpardy
+    loadBoard,
+    selectClue,
+    closeClue,
+    judge,
   };
 }

@@ -107,6 +107,9 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
         </div>
       )}
 
+      {/* The live game board / active clue (public — never the answer) */}
+      {snap.game && <BoardArea game={snap.game} />}
+
       <div className="grid-2">
         <div className="card stack">
           <h2>Players</h2>
@@ -129,10 +132,67 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
 
-      <p className="muted" style={{ textAlign: "center" }}>
-        The game board appears here in the next update.
-      </p>
+/** The public board: either the grid (board phase) or the revealed clue (clue phase).
+ *  The answer is never present here (server strips it from non-host snapshots). */
+function BoardArea({ game }: { game: NonNullable<ReturnType<typeof useSession>["snapshot"]>["game"] }) {
+  if (!game) return null;
+
+  if (game.phase === "clue" && game.activeClue) {
+    const c = game.activeClue;
+    return (
+      <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+        <div className="row-wrap" style={{ justifyContent: "center" }}>
+          <span className="pill gold">{c.value}</span>
+          <strong>{c.columnLabel}</strong>
+          {c.isDailyDouble && <span className="pill dd">Daily Double</span>}
+        </div>
+        {c.mediaUrl && c.type === "image" && (
+          <img src={c.mediaUrl} alt="" style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
+        )}
+        {c.mediaUrl && c.type === "audio" && <audio src={c.mediaUrl} controls />}
+        {c.mediaUrl && c.type === "video" && (
+          <video src={c.mediaUrl} controls style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
+        )}
+        <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.4rem, 4vw, 2.6rem)", margin: 0 }}>
+          {c.prompt}
+        </p>
+      </div>
+    );
+  }
+
+  // Board phase: the grid, used cells darkened.
+  const rows = [...new Set(game.cells.map((c) => c.row))].sort((a, b) => a - b);
+  return (
+    <div className="card">
+      <div className="board-scroll">
+        <div
+          className="board-grid"
+          style={{ gridTemplateColumns: `repeat(${game.columns.length}, minmax(120px, 1fr))` }}
+        >
+          {game.columns.map((label, i) => (
+            <div key={`h-${i}`} className="board-head">{label}</div>
+          ))}
+          {rows.map((row) =>
+            game.columns.map((_, col) => {
+              const cell = game.cells.find((cc) => cc.column === col && cc.row === row);
+              if (!cell) return <div key={`${col}-${row}`} className="board-cell empty" />;
+              return (
+                <div
+                  key={cell.slotId}
+                  className="board-cell"
+                  style={cell.used ? { opacity: 0.25 } : undefined}
+                >
+                  {!cell.used && <span className="val">{cell.value}</span>}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
     </div>
   );
 }

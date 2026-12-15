@@ -209,6 +209,17 @@ function Lobby({
           </div>
         </div>
       </div>
+      {started && snap.game?.phase === "clue" && snap.game.activeClue && (
+        <div className="card stack" style={{ textAlign: "center" }}>
+          <div className="row-wrap" style={{ justifyContent: "center" }}>
+            <span className="pill gold">{snap.game.activeClue.value}</span>
+            <strong>{snap.game.activeClue.columnLabel}</strong>
+            {snap.game.activeClue.isDailyDouble && <span className="pill dd">Daily Double</span>}
+          </div>
+          <p style={{ fontSize: "1.05rem", margin: 0 }}>{snap.game.activeClue.prompt}</p>
+        </div>
+      )}
+
       {started && (
         <Buzzer
           buzzer={snap.buzzer}
