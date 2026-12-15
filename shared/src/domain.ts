@@ -81,6 +81,54 @@ export interface BoardSummary {
   updatedAt: string;
 }
 
+/**
+ * Live Jackpardy game state (ephemeral, in the running session — not the DB).
+ * The board grid is derived from the chosen JackpardyBoard; each cell tracks whether
+ * it's been used. `activeClue` is the clue currently revealed, if any.
+ */
+
+/** One cell on the live board grid. `answer` is host-only (stripped for others). */
+export interface LiveCell {
+  slotId: string;
+  column: number;
+  row: number;
+  columnLabel: string;
+  value: number;
+  isDailyDouble: boolean;
+  /** true once this clue has been played (shows dark/used on the board). */
+  used: boolean;
+}
+
+/** The clue currently revealed to the room. */
+export interface ActiveClue {
+  slotId: string;
+  columnLabel: string;
+  value: number;
+  isDailyDouble: boolean;
+  type: QuestionType;
+  prompt: string;
+  mediaUrl?: string;
+  /** The correct answer — ONLY included in the host's snapshot, never players/board. */
+  answer?: string;
+}
+
+/** Live Jackpardy view carried in the session snapshot when a Jackpardy game is active. */
+export interface JackpardyView {
+  mode: "jackpardy";
+  boardName: string;
+  /** Distinct column headings in order (for rendering the grid). */
+  columns: string[];
+  cells: LiveCell[];
+  activeClue: ActiveClue | null;
+  /**
+   * Phase of play:
+   *  - "board": choosing a clue
+   *  - "clue": a clue is revealed (buzzer may be armed)
+   *  - "final": Final Jackpardy round (PR 5c)
+   */
+  phase: "board" | "clue" | "final";
+}
+
 /** A player as tracked in a live session (not persisted long-term). */
 export interface Player {
   id: string;

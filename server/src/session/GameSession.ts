@@ -17,6 +17,7 @@ import type {
   SessionSnapshot,
   BuzzerPhase,
 } from "@jackpardy/shared";
+import type { GameMode } from "../modes/GameMode.js";
 
 interface InternalPlayer extends Player {
   /** Secret token the client stores to reclaim this seat on reconnect. Never sent to others. */
@@ -30,6 +31,9 @@ export class GameSession {
   started = false;
   /** The host's socket id, so we can target host-only messages. */
   hostSocketId: string | null = null;
+
+  /** The active game mode (Strategy), or null in the lobby / before a board is loaded. */
+  mode: GameMode | null = null;
 
   private players = new Map<string, InternalPlayer>();
   private teams = new Map<string, Team>();
@@ -222,6 +226,8 @@ export class GameSession {
         order: opts?.isHost ? [...this.buzzOrder] : [],
         lockedOut: [...this.lockedOut],
       },
+      // Mode view is role-aware: the host's includes the active clue's answer.
+      game: this.mode ? this.mode.view({ isHost: opts?.isHost ?? false }) : null,
       youId: opts?.forPlayerId,
     };
   }

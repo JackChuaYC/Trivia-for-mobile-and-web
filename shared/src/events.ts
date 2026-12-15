@@ -9,7 +9,7 @@
  * Phase 3 covers session lifecycle + lobby. Buzzer/gameplay events come in Phase 4+.
  */
 
-import type { Player, Team } from "./domain.js";
+import type { Player, Team, JackpardyView } from "./domain.js";
 
 /**
  * Buzzer phase:
@@ -40,6 +40,9 @@ export interface SessionSnapshot {
   started: boolean;
   /** current buzzer state. */
   buzzer: BuzzerState;
+  /** Live game view when a game mode is active (null in the lobby / no mode loaded).
+   *  The host's snapshot includes the active clue's answer; others' do not. */
+  game: JackpardyView | null;
   /** id of the player this snapshot is being sent to, when the recipient is a player. */
   youId?: string;
 }
@@ -146,6 +149,34 @@ export interface ClientToServerEvents {
   /** A read-only big-screen board display attaches to a session by room code. */
   "board:join": (
     payload: { roomCode: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  // ---- Jackpardy game flow (Phase 5a) ----
+
+  /** Host loads a board into the session, starting a Jackpardy game. */
+  "host:loadBoard": (
+    payload: { hostToken: string; boardId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host reveals a clue by its slot id (phase -> "clue"). */
+  "host:selectClue": (
+    payload: { hostToken: string; slotId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host dismisses the active clue without judging, returning to the board. */
+  "host:closeClue": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /**
+   * Host judges the active clue for a player.
+   * - correct=true  -> +amount to the player; clue marked used; back to board.
+   * - correct=false -> -amount from the player; (PR 5b will auto-open the steal).
+   * `amount` defaults to the clue value on the server if omitted (custom overrides it).
+   */
+  "host:judge": (
+    payload: { hostToken: string; playerId: string; correct: boolean; amount?: number },
     ack: (res: Ack) => void
   ) => void;
 }

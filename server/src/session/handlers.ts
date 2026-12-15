@@ -18,6 +18,8 @@ import type {
 import { verifyHostToken } from "../auth.js";
 import { sessionStore } from "./SessionStore.js";
 import type { GameSession } from "./GameSession.js";
+import { prisma } from "../db.js";
+import { JackpardyMode } from "../modes/JackpardyMode.js";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type AppSocket = Socket<
@@ -259,6 +261,115 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     socket.emit("session:update", session.snapshot());
   });
 
+  // ---- Jackpardy: host loads a board (starts the game) ----
+  socket.on("host:loadBoard", async ({ hostToken, boardId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const board = await prisma.jackpardyBoard.findUnique({
+      where: { id: boardId },
+      include: {
+        slots: { orderBy: [{ column: "asc" }, { row: "asc" }], include: { question: true } },
+      },
+    });
+    if (!board) {
+      ack({ ok: false, message: "Board not found" });
+      return;
+    }
+    if (board.slots.length === 0) {
+      ack({ ok: false, message: "That board has no clues yet" });
+      return;
+    }
+    // Map the Prisma board to the shared shape JackpardyMode expects.
+    session.mode = new JackpardyMode({
+      id: board.id,
+      name: board.name,
+      createdAt: board.createdAt.toISOString(),
+      updatedAt: board.updatedAt.toISOString(),
+      slots: board.slots.map((s) => ({
+        id: s.id,
+        boardId: s.boardId,
+        questionId: s.questionId,
+        columnLabel: s.columnLabel,
+        column: s.column,
+        row: s.row,
+        value: s.value,
+        isDailyDouble: s.isDailyDouble,
+        question: {
+          id: s.question.id,
+          categoryId: s.question.categoryId,
+          type: s.question.type as "text" | "image" | "audio" | "video",
+          prompt: s.question.prompt,
+          mediaUrl: s.question.mediaUrl ?? undefined,
+          answer: s.question.answer,
+          defaultValue: s.question.defaultValue,
+          createdAt: s.question.createdAt.toISOString(),
+          updatedAt: s.question.updatedAt.toISOString(),
+        },
+      })),
+    });
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host selects (reveals) a clue ----
+  socket.on("host:selectClue", ({ hostToken, slotId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    const res = mode.selectClue(slotId);
+    if (!res.ok) {
+      ack({ ok: false, message: res.message ?? "Cannot select that clue" });
+      return;
+    }
+    // Reset the buzzer for the new clue (idle until the host arms it).
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host dismisses the active clue (no judging) ----
+  socket.on("host:closeClue", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    mode.closeClue();
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host judges the active clue for a player ----
+  socket.on("host:judge", ({ hostToken, playerId, correct, amount }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    if (!session.getPlayer(playerId)) {
+      ack({ ok: false, message: "Player not found" });
+      return;
+    }
+    const res = mode.judgeActive(correct, amount);
+    if (!res.ok) {
+      ack({ ok: false, message: res.message ?? "No active clue" });
+      return;
+    }
+    session.adjustScore(playerId, res.delta);
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
   // ---- Disconnect: keep seats, drop host presence ----
   socket.on("disconnect", () => {
     const roomCode = socket.data.roomCode;
@@ -292,6 +403,11 @@ function requireHostSession(
     return null;
   }
   return session;
+}
+
+/** Narrow the session's mode to JackpardyMode, or null if no Jackpardy game is active. */
+function jackpardyMode(session: GameSession): JackpardyMode | null {
+  return session.mode instanceof JackpardyMode ? session.mode : null;
 }
 
 /** Resolve the player's session, or ack an error. */
