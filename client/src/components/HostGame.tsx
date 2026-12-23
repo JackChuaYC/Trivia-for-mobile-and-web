@@ -147,9 +147,14 @@ function HostClue({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [custom, setCustom] = useState<string>("");
+  // Daily Double wager form state.
+  const [ddPlayer, setDdPlayer] = useState<string>("");
+  const [ddWager, setDdWager] = useState<string>("");
 
   const winner = buzzer.winnerId ? players.find((p) => p.id === buzzer.winnerId) ?? null : null;
-  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
+  const isDD = clue.isDailyDouble;
+  const ddWagerSet = clue.ddWager != null; // wager entered -> DD clue is readable + judgeable
+  const ddPlayerObj = clue.ddPlayerId ? players.find((p) => p.id === clue.ddPlayerId) ?? null : null;
 
   async function arm() {
     const res = await session.armBuzzer(hostToken);
@@ -162,42 +167,123 @@ function HostClue({
     if (res.ok) { setCustom(""); setError(null); }
     else setError(res.message);
   }
+  async function submitWager(e: React.FormEvent) {
+    e.preventDefault();
+    const w = Number(ddWager);
+    if (!ddPlayer) { setError("Pick the player for this Daily Double"); return; }
+    if (Number.isNaN(w)) { setError("Wager must be a number"); return; }
+    const res = await session.setDailyDouble(hostToken, ddPlayer, w);
+    if (!res.ok) setError(res.message);
+    else setError(null);
+  }
 
+  const header = (
+    <div className="row">
+      <span className="pill gold">{clue.value}</span>
+      <strong>{clue.columnLabel}</strong>
+      {isDD && <span className="pill dd">Daily Double</span>}
+      <div className="spacer" />
+      <button className="btn secondary small" onClick={() => session.closeClue(hostToken)}>
+        Close (no score)
+      </button>
+    </div>
+  );
+
+  // --- Daily Double: wager step (before the clue is revealed/judged) ---
+  if (isDD && !ddWagerSet) {
+    return (
+      <div className="card stack">
+        {header}
+        {error && <div className="error">{error}</div>}
+        <p className="muted">
+          Daily Double — the clue is hidden from players until the wager is in. Pick the
+          player and enter the wager they said (any amount).
+        </p>
+        <form className="stack" onSubmit={submitWager}>
+          <div>
+            <label htmlFor="dd-player">Player</label>
+            <select id="dd-player" value={ddPlayer} onChange={(e) => setDdPlayer(e.target.value)}>
+              <option value="">Select…</option>
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({p.score})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="dd-wager">Wager</label>
+            <input
+              id="dd-wager"
+              type="number"
+              step={100}
+              value={ddWager}
+              onChange={(e) => setDdWager(e.target.value)}
+            />
+          </div>
+          <button className="btn" type="submit">Lock wager &amp; reveal</button>
+        </form>
+        {/* Host can peek the answer even before the wager, but the clue text waits. */}
+        <span className="muted" style={{ color: "var(--gold)", fontSize: "0.85rem" }}>
+          Answer: {clue.answer}
+        </span>
+      </div>
+    );
+  }
+
+  // --- Daily Double: wager locked -> reveal clue, judge for THAT player, ±wager, no buzzer ---
+  if (isDD && ddWagerSet) {
+    return (
+      <div className="card stack">
+        {header}
+        {error && <div className="error">{error}</div>}
+        <div className="list-item">
+          <span style={{ fontSize: "1.1rem" }}>{clue.prompt}</span>
+          {clue.mediaUrl && <span className="muted" style={{ fontSize: "0.8rem" }}>media: {clue.mediaUrl}</span>}
+          <span style={{ color: "var(--gold)" }}>Answer: {clue.answer}</span>
+        </div>
+        <div className="row-wrap">
+          <span className="pill gold">Wager {clue.ddWager}</span>
+          <span className="pill">{ddPlayerObj?.name ?? "player"}</span>
+        </div>
+        <div className="row-wrap">
+          <button className="btn" onClick={() => judge(true, clue.ddPlayerId!)}>
+            Correct (+{clue.ddWager}) — {ddPlayerObj?.name}
+          </button>
+          <button className="btn danger" onClick={() => judge(false, clue.ddPlayerId!)}>
+            Wrong (-{clue.ddWager}) — {ddPlayerObj?.name}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // --- Normal clue: buzzer + judging (wrong auto-re-opens the buzzer for a steal) ---
   return (
     <div className="card stack">
-      <div className="row">
-        <span className="pill gold">{clue.value}</span>
-        <strong>{clue.columnLabel}</strong>
-        {clue.isDailyDouble && <span className="pill dd">Daily Double</span>}
-        <div className="spacer" />
-        <button className="btn secondary small" onClick={() => session.closeClue(hostToken)}>
-          Close (no score)
-        </button>
-      </div>
+      {header}
       {error && <div className="error">{error}</div>}
 
-      {/* The clue, and the HOST-ONLY answer */}
       <div className="list-item">
         <span style={{ fontSize: "1.1rem" }}>{clue.prompt}</span>
         {clue.mediaUrl && <span className="muted" style={{ fontSize: "0.8rem" }}>media: {clue.mediaUrl}</span>}
         <span style={{ color: "var(--gold)" }}>Answer: {clue.answer}</span>
       </div>
 
-      {/* Buzzer control + winner */}
       <div className="row-wrap">
         <button className="btn" onClick={arm}>
           {buzzer.phase === "idle" ? "Arm buzzer" : "Re-arm"}
         </button>
         <span className="pill">{buzzer.phase}</span>
         {winner && <span className="pill gold">{winner.name} buzzed first</span>}
+        {buzzer.lockedOut.length > 0 && (
+          <span className="muted" style={{ fontSize: "0.8rem" }}>
+            Locked out: {buzzer.lockedOut.map((id) => players.find((p) => p.id === id)?.name ?? "—").join(", ")}
+          </span>
+        )}
       </div>
 
-      {/* Judging. Custom amount overrides the clue value when filled. */}
       <div className="stack">
-        <div className="row">
-          <label htmlFor="custom-amt" style={{ margin: 0 }}>Custom amount (optional)</label>
-        </div>
-        <div className="row-wrap">
+        <div>
+          <label htmlFor="custom-amt">Custom amount (optional, overrides value)</label>
           <input
             id="custom-amt"
             type="number"
@@ -219,11 +305,12 @@ function HostClue({
           </div>
         ) : (
           <p className="muted" style={{ fontSize: "0.85rem" }}>
-            Arm the buzzer and let a player buzz, or judge a specific player below.
+            {buzzer.phase === "armed"
+              ? "Buzzers live — waiting for someone to buzz. A wrong answer re-opens for a steal."
+              : "Arm the buzzer, or judge a specific player below."}
           </p>
         )}
 
-        {/* Judge any specific player (fallback / no-buzz situations) */}
         <details>
           <summary className="muted" style={{ cursor: "pointer" }}>Judge a specific player</summary>
           <div className="stack" style={{ marginTop: 8 }}>

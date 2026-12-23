@@ -216,11 +216,21 @@ function Lobby({
             <strong>{snap.game.activeClue.columnLabel}</strong>
             {snap.game.activeClue.isDailyDouble && <span className="pill dd">Daily Double</span>}
           </div>
-          <p style={{ fontSize: "1.05rem", margin: 0 }}>{snap.game.activeClue.prompt}</p>
+          {snap.game.activeClue.isDailyDouble && snap.game.activeClue.ddPlayerId ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Daily Double —{" "}
+              {snap.game.activeClue.ddPlayerId === myId ? "it's yours!" : "another player's turn."}
+            </p>
+          ) : snap.game.activeClue.prompt ? (
+            <p style={{ fontSize: "1.05rem", margin: 0 }}>{snap.game.activeClue.prompt}</p>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>Daily Double — waiting for the wager…</p>
+          )}
         </div>
       )}
 
-      {started && (
+      {/* Buzzer is hidden for a Daily Double (only the chosen player answers, no buzzing). */}
+      {started && !(snap.game?.phase === "clue" && snap.game.activeClue?.isDailyDouble) && (
         <Buzzer
           buzzer={snap.buzzer}
           myId={myId}

@@ -144,6 +144,11 @@ export function useSession() {
     (hostToken: string) => emitAck("host:closeClue", { hostToken }),
     []
   );
+  const setDailyDouble = useCallback(
+    (hostToken: string, playerId: string, wager: number) =>
+      emitAck("host:setDailyDouble", { hostToken, playerId, wager }),
+    []
+  );
   const judge = useCallback(
     (hostToken: string, playerId: string, correct: boolean, amount?: number) =>
       emitAck("host:judge", { hostToken, playerId, correct, amount }),
@@ -179,6 +184,7 @@ export function useSession() {
     loadBoard,
     selectClue,
     closeClue,
+    setDailyDouble,
     judge,
   };
 }

@@ -147,7 +147,17 @@ GameSession ── mode: GameMode ──▶ JackpardyMode (board cells, active c
 - `/`: player sees the clue text + buzzer.
 - `/board`: public grid (used cells darken) and the revealed clue with media — never the answer.
 
-PR 5b adds Daily Double wagers + automatic steal-on-wrong. PR 5c adds Final Jackpardy.
+### PR 5b (Daily Double + automatic steal)
+- **Automatic steal-on-wrong:** `JackpardyMode.judgeActive` returns `resolved`. A wrong answer
+  on a NORMAL clue applies −value but is NOT resolved; the session calls `stealReopen(playerId)`
+  — locks out that player, re-arms the buzzer for everyone else, clue stays open. Correct (or a
+  Daily Double) resolves and resets the buzzer.
+- **Daily Double:** no buzzing. The host picks the player + enters a wager (`host:setDailyDouble`,
+  any amount). The clue prompt/media are hidden from players + board until the wager is set
+  (the board shows "DAILY DOUBLE"). Then the host judges Correct/Wrong applying ±wager to that
+  player; always resolves.
+
+PR 5c adds Final Jackpardy.
 
 ## Security note
 

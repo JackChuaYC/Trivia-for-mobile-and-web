@@ -157,9 +157,15 @@ function BoardArea({ game }: { game: NonNullable<ReturnType<typeof useSession>["
         {c.mediaUrl && c.type === "video" && (
           <video src={c.mediaUrl} controls style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
         )}
-        <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.4rem, 4vw, 2.6rem)", margin: 0 }}>
-          {c.prompt}
-        </p>
+        {c.isDailyDouble && !c.prompt ? (
+          <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 6vw, 3.4rem)", margin: 0, color: "var(--gold)" }}>
+            DAILY DOUBLE
+          </p>
+        ) : (
+          <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.4rem, 4vw, 2.6rem)", margin: 0 }}>
+            {c.prompt}
+          </p>
+        )}
       </div>
     );
   }
