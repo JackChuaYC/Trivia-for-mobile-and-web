@@ -172,6 +172,16 @@ export class GameSession {
   }
 
   /**
+   * Automatic steal: lock out the given player (who just answered wrong) and re-arm the
+   * buzzer for everyone else. Prior lockouts accumulate. Used by the Jackpardy judge flow.
+   */
+  stealReopen(wrongPlayerId: string): void {
+    this.lockedOut.add(wrongPlayerId);
+    this.buzzerPhase = "armed";
+    this.buzzOrder = [];
+  }
+
+  /**
    * Register a player's buzz. The SERVER decides order by arrival; the first eligible
    * buzz of an armed round becomes the winner and locks the buzzer.
    * Returns { accepted, winner } — accepted=false if not allowed (not armed, locked

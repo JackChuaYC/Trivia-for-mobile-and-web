@@ -169,6 +169,12 @@ export interface ClientToServerEvents {
   /** Host dismisses the active clue without judging, returning to the board. */
   "host:closeClue": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
 
+  /** Host sets the Daily Double wager + the player it's for (any amount). */
+  "host:setDailyDouble": (
+    payload: { hostToken: string; playerId: string; wager: number },
+    ack: (res: Ack) => void
+  ) => void;
+
   /**
    * Host judges the active clue for a player.
    * - correct=true  -> +amount to the player; clue marked used; back to board.

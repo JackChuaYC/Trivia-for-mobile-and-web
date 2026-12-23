@@ -365,7 +365,35 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
       return;
     }
     session.adjustScore(playerId, res.delta);
-    session.resetBuzzer();
+    if (res.resolved) {
+      // Clue finished (correct answer, or a Daily Double). Clear the buzzer.
+      session.resetBuzzer();
+    } else {
+      // Wrong on a normal clue -> automatic steal: lock out this player, re-arm for the rest.
+      session.stealReopen(playerId);
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host sets the Daily Double wager (+ which player) ----
+  socket.on("host:setDailyDouble", ({ hostToken, playerId, wager }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    if (!session.getPlayer(playerId)) {
+      ack({ ok: false, message: "Player not found" });
+      return;
+    }
+    const res = mode.setDailyDoubleWager(playerId, wager);
+    if (!res.ok) {
+      ack({ ok: false, message: res.message ?? "Cannot set wager" });
+      return;
+    }
     ack({ ok: true });
     broadcast(io, session);
   });

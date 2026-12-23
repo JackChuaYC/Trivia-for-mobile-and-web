@@ -34,6 +34,11 @@ export class JackpardyMode implements GameMode {
   private phase: "board" | "clue" | "final" = "board";
   private activeSlotId: string | null = null;
 
+  // Daily Double sub-flow: the wager (host-entered) and the player it's for. A DD clue
+  // must have both set before it can be judged; there is no buzzing for a DD.
+  private ddWager: number | null = null;
+  private ddPlayerId: string | null = null;
+
   constructor(board: JackpardyBoard) {
     this.boardName = board.name;
     // Distinct column headings in column order.
@@ -80,36 +85,92 @@ export class JackpardyMode implements GameMode {
   // ---- Transitions ----
 
   /** Reveal a clue by slot id. Fails if used/unknown or not in board phase. */
-  selectClue(slotId: string): { ok: boolean; message?: string } {
+  selectClue(slotId: string): { ok: boolean; message?: string; isDailyDouble?: boolean } {
     if (this.phase !== "board") return { ok: false, message: "Finish the current clue first" };
     const cell = this.cells.find((c) => c.slotId === slotId);
     if (!cell) return { ok: false, message: "Unknown clue" };
     if (cell.used) return { ok: false, message: "That clue is already used" };
     this.activeSlotId = slotId;
     this.phase = "clue";
+    this.ddWager = null;
+    this.ddPlayerId = null;
+    return { ok: true, isDailyDouble: cell.isDailyDouble };
+  }
+
+  /** True if the active clue is a Daily Double. */
+  isActiveDailyDouble(): boolean {
+    return this.activeCell()?.isDailyDouble ?? false;
+  }
+
+  /**
+   * Set the Daily Double wager + which player it's for (host-entered, any amount).
+   * Required before a DD clue can be judged.
+   */
+  setDailyDoubleWager(playerId: string, wager: number): { ok: boolean; message?: string } {
+    const cell = this.activeCell();
+    if (!cell) return { ok: false, message: "No active clue" };
+    if (!cell.isDailyDouble) return { ok: false, message: "Active clue is not a Daily Double" };
+    this.ddWager = wager;
+    this.ddPlayerId = playerId;
     return { ok: true };
+  }
+
+  /** The DD player + wager, if set (for the view / handler checks). */
+  dailyDoubleState(): { playerId: string | null; wager: number | null } {
+    return { playerId: this.ddPlayerId, wager: this.ddWager };
   }
 
   /** Dismiss the active clue without marking it used (host changed their mind). */
   closeClue(): void {
     this.activeSlotId = null;
     this.phase = "board";
+    this.ddWager = null;
+    this.ddPlayerId = null;
   }
 
   /**
-   * Resolve the active clue as judged. Marks it used and returns to the board.
-   * Returns the signed score delta to apply (+value correct, -value wrong), using
-   * `customAmount` if provided. The session applies the delta to the player.
+   * Judge the active clue for a player.
+   *
+   * Returns { ok, delta, resolved }:
+   *  - delta:   signed score change to apply to the player.
+   *  - resolved: true if the clue is now finished (marked used, back to board);
+   *              false if it stays open for a STEAL (wrong answer on a normal clue).
+   *
+   * Rules:
+   *  - Daily Double: magnitude is the wager; always resolves (no steal). customAmount ignored.
+   *  - Normal clue: magnitude is customAmount ?? value.
+   *      correct -> resolve. wrong -> DO NOT resolve; the clue stays open so the host can
+   *      re-open the buzzer for a steal (the session handles the lockout + re-arm).
    */
-  judgeActive(correct: boolean, customAmount?: number): { ok: boolean; delta: number; message?: string } {
+  judgeActive(
+    correct: boolean,
+    customAmount?: number
+  ): { ok: boolean; delta: number; resolved: boolean; message?: string } {
     const cell = this.activeCell();
-    if (!cell) return { ok: false, delta: 0, message: "No active clue" };
+    if (!cell) return { ok: false, delta: 0, resolved: false, message: "No active clue" };
+
+    if (cell.isDailyDouble) {
+      if (this.ddWager === null) {
+        return { ok: false, delta: 0, resolved: false, message: "Enter the Daily Double wager first" };
+      }
+      const delta = correct ? this.ddWager : -this.ddWager;
+      cell.used = true;
+      this.activeSlotId = null;
+      this.phase = "board";
+      this.ddWager = null;
+      this.ddPlayerId = null;
+      return { ok: true, delta, resolved: true };
+    }
+
     const magnitude = customAmount ?? cell.value;
-    const delta = correct ? magnitude : -magnitude;
-    cell.used = true;
-    this.activeSlotId = null;
-    this.phase = "board";
-    return { ok: true, delta };
+    if (correct) {
+      cell.used = true;
+      this.activeSlotId = null;
+      this.phase = "board";
+      return { ok: true, delta: magnitude, resolved: true };
+    }
+    // Wrong on a normal clue: apply the penalty but keep the clue open for a steal.
+    return { ok: true, delta: -magnitude, resolved: false };
   }
 
   // ---- View ----
@@ -134,10 +195,17 @@ export class JackpardyMode implements GameMode {
         value: cell.value,
         isDailyDouble: cell.isDailyDouble,
         type: cell.type,
-        prompt: cell.prompt,
-        mediaUrl: cell.mediaUrl,
+        // For a Daily Double, hide the clue prompt/media from players + board until the
+        // wager has been set (classic DD: the wager is locked in before the clue is read).
+        // The host always sees it.
+        prompt:
+          cell.isDailyDouble && this.ddWager === null && !isHost ? "" : cell.prompt,
+        mediaUrl:
+          cell.isDailyDouble && this.ddWager === null && !isHost ? undefined : cell.mediaUrl,
         // The answer is HOST-ONLY. Never include it for players/board.
         answer: isHost ? cell.answer : undefined,
+        ddWager: cell.isDailyDouble ? this.ddWager : undefined,
+        ddPlayerId: cell.isDailyDouble ? this.ddPlayerId : undefined,
       };
     }
 

@@ -110,6 +110,10 @@ export interface ActiveClue {
   mediaUrl?: string;
   /** The correct answer — ONLY included in the host's snapshot, never players/board. */
   answer?: string;
+  /** Daily Double only: the wager once set by the host (null until entered). */
+  ddWager?: number | null;
+  /** Daily Double only: the player the wager is for (null until chosen). */
+  ddPlayerId?: string | null;
 }
 
 /** Live Jackpardy view carried in the session snapshot when a Jackpardy game is active. */
