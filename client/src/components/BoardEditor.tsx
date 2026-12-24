@@ -4,6 +4,23 @@ import type {
   BoardSlotWithQuestion,
   CategoryWithQuestions,
 } from "@jackpardy/shared";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  closestCenter,
+  type DragStartEvent,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { api, ApiError } from "../api.js";
 
 // A standard Jackpardy board is columns of 5 ascending values. The host defines
@@ -129,29 +146,55 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
   }
 
   /**
-   * Swap two slots' positions (row + value), i.e. reorder within a column. Since a
-   * slot's value is tied to its row, swapping rows also swaps point values — which is
-   * the intended "reorder changes which question is worth what" behavior.
-   * Used by both the up/down arrows and drag-and-drop.
+   * Persist a new within-column order. `orderedSlotIds` is top-to-bottom; index maps
+   * to row/value (0 -> 100, ... 4 -> 500). Because value is tied to row, reordering
+   * also reassigns point values — the intended behavior.
+   *
+   * Rows are first parked at temporary (negative) rows to dodge the
+   * @@unique([board,column,row]) constraint, then written to their final positions.
    */
-  async function swapSlots(a: BoardSlotWithQuestion, b: BoardSlotWithQuestion) {
-    if (a.id === b.id) return;
+  async function reorderColumn(column: number, orderedSlotIds: string[]) {
     try {
-      // Two-step to avoid the @@unique([board,column,row]) clash: park `a` at a temp
-      // row first, then place `b` into a's old spot, then `a` into b's old spot.
-      const TEMP_ROW = 999;
-      await api.updateSlot(a.id, { row: TEMP_ROW, value: b.value });
-      await api.updateSlot(b.id, { row: a.row, value: a.value });
-      await api.updateSlot(a.id, { row: b.row });
+      // Phase 1: park each moved slot at a unique temp row to clear the target rows.
+      for (let i = 0; i < orderedSlotIds.length; i++) {
+        await api.updateSlot(orderedSlotIds[i], { row: -1 - i });
+      }
+      // Phase 2: write final row + matching value in the new order.
+      for (let i = 0; i < orderedSlotIds.length; i++) {
+        await api.updateSlot(orderedSlotIds[i], { row: i, value: DEFAULT_VALUES[i] });
+      }
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to reorder");
     }
   }
 
-  function moveSlot(slot: BoardSlotWithQuestion, dir: -1 | 1) {
-    const target = slotAt(slot.column, slot.row + dir);
-    if (target) void swapSlots(slot, target);
+  // dnd-kit sensors: Pointer for mouse/trackpad (3px threshold so clicks still fire),
+  // Touch with a 2s long-press before a drag starts (as requested for phones).
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 3 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 2000, tolerance: 8 } })
+  );
+
+  const activeDragSlot = dragId ? board.slots.find((s) => s.id === dragId) ?? null : null;
+
+  function onDragEnd(e: DragEndEvent) {
+    setDragId(null);
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const dragged = board.slots.find((s) => s.id === active.id);
+    const target = board.slots.find((s) => s.id === over.id);
+    if (!dragged || !target || dragged.column !== target.column) return;
+
+    // Build the new top-to-bottom order for that column.
+    const colSlots = board.slots
+      .filter((s) => s.column === dragged.column)
+      .sort((a, b) => a.row - b.row);
+    const ids = colSlots.map((s) => s.id);
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    void reorderColumn(dragged.column, ids);
   }
 
   const columnCount = Math.max(columns.length, 1);
@@ -168,87 +211,66 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
 
       <p className="muted">
         <strong>+ Add column</strong> lets you pick up to 5 questions at once (1st → 100,
-        up to 5th → 500). Click an empty cell to add one question. On a filled cell:
-        drag it (or use <strong>↑ ↓</strong>) to reorder within the column,
-        <strong> ☆ DD</strong> to mark a Daily Double, <strong>✕</strong> to remove.
+        up to 5th → 500). Click an empty cell to add one question. <strong>Drag</strong> a
+        card to reorder it within its column (on a phone, press and hold ~2s, then drag).
+        <strong> ☆ DD</strong> marks a single Daily Double; <strong>✕</strong> removes.
       </p>
 
-      <div className="board-scroll">
-      <div
-        className="board-grid"
-        style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(140px, 1fr))` }}
+      {/* Column-major layout so each column is its own sortable list. Dragging shows a
+          DragOverlay (the card follows the pointer) and the list animates an open gap. */}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={(e: DragStartEvent) => setDragId(String(e.active.id))}
+        onDragCancel={() => setDragId(null)}
+        onDragEnd={onDragEnd}
       >
-        {/* headers */}
-        {columns.map((col, i) => (
-          <div key={`h-${i}`} className="board-head">{col.label}</div>
-        ))}
-        {columns.length === 0 && <div className="board-head">Add a column to begin</div>}
+        <div className="board-scroll">
+          <div className="board-columns" style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(160px, 1fr))` }}>
+            {columns.length === 0 && <div className="board-head">Add a column to begin</div>}
+            {columns.map((col, column) => {
+              const colSlots = DEFAULT_VALUES.map((value, row) => ({ row, value, slot: slotAt(column, row) }));
+              const filledIds = colSlots.filter((c) => c.slot).map((c) => c.slot!.id);
+              return (
+                <div key={column} className="stack" style={{ gap: 6 }}>
+                  <div className="board-head">{col.label}</div>
+                  <SortableContext items={filledIds} strategy={verticalListSortingStrategy}>
+                    {colSlots.map(({ row, value, slot }) =>
+                      slot ? (
+                        <SortableCell
+                          key={slot.id}
+                          slot={slot}
+                          onToggleDD={() => toggleDailyDouble(slot)}
+                          onRemove={() => removeSlot(slot)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          key={`${column}-${row}`}
+                          className="board-cell empty"
+                          onClick={() => setPicking({ column, row, value })}
+                        >
+                          + {value}
+                        </button>
+                      )
+                    )}
+                  </SortableContext>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
-        {/* rows */}
-        {DEFAULT_VALUES.map((value, row) =>
-          columns.map((_, column) => {
-            const slot = slotAt(column, row);
-            return slot ? (
-              <div
-                key={`${column}-${row}`}
-                className={`board-cell ${dragId === slot.id ? "dragging" : ""}`}
-                title={`Answer: ${slot.question.answer}`}
-                // Desktop drag-and-drop reorder. Dropping onto another cell in the
-                // SAME column swaps them (and their point values).
-                draggable
-                onDragStart={() => setDragId(slot.id)}
-                onDragEnd={() => setDragId(null)}
-                onDragOver={(e) => { if (dragId) e.preventDefault(); }}
-                onDrop={() => {
-                  const dragged = board.slots.find((s) => s.id === dragId);
-                  if (dragged && dragged.column === slot.column) void swapSlots(dragged, slot);
-                  setDragId(null);
-                }}
-              >
-                <div className="row" style={{ gap: 6 }}>
-                  <span className="val">{slot.value}</span>
-                  {slot.isDailyDouble && <span className="pill dd">DD</span>}
-                  <div className="spacer" />
-                  {/* Arrow reorder — always works (touch-friendly, no DnD needed) */}
-                  <button type="button" className="btn secondary small" title="Move up"
-                    disabled={row === 0} onClick={() => moveSlot(slot, -1)}>↑</button>
-                  <button type="button" className="btn secondary small" title="Move down"
-                    disabled={row === DEFAULT_VALUES.length - 1} onClick={() => moveSlot(slot, 1)}>↓</button>
-                </div>
-                <span style={{ flex: 1 }}>{slot.question.prompt.slice(0, 60)}</span>
-                <div className="row" style={{ gap: 4, marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className={`btn small ${slot.isDailyDouble ? "" : "secondary"}`}
-                    onClick={() => toggleDailyDouble(slot)}
-                    title="Toggle Daily Double"
-                  >
-                    {slot.isDailyDouble ? "★ DD" : "☆ DD"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn danger small"
-                    onClick={() => removeSlot(slot)}
-                    title="Remove from board"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                key={`${column}-${row}`}
-                className="board-cell empty"
-                onClick={() => setPicking({ column, row, value })}
-              >
-                + {value}
-              </button>
-            );
-          })
-        )}
-      </div>
-      </div>
+        {/* The moving card under the pointer while dragging. */}
+        <DragOverlay>
+          {activeDragSlot ? (
+            <div className="board-cell dragging-overlay">
+              <span className="val">{activeDragSlot.value}</span>
+              <span>{activeDragSlot.question.prompt.slice(0, 60)}</span>
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
 
       {picking && (
         <QuestionPicker
@@ -266,6 +288,66 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
           onClose={() => { setPendingLabel(null); setBulkColumn(null); }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * One draggable board cell (a placed question). Uses @dnd-kit's useSortable: the cell
+ * animates out of the way to open a gap as another card is dragged over it. A dedicated
+ * drag handle (⠿) carries the drag listeners so the DD/remove buttons stay clickable.
+ */
+function SortableCell({
+  slot,
+  onToggleDD,
+  onRemove,
+}: {
+  slot: BoardSlotWithQuestion;
+  onToggleDD: () => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: slot.id });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    // Hide the original while its overlay is dragging; leaves the open gap.
+    opacity: isDragging ? 0 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="board-cell" title={`Answer: ${slot.question.answer}`}>
+      <div className="row" style={{ gap: 6 }}>
+        <span className="val">{slot.value}</span>
+        {slot.isDailyDouble && <span className="pill dd">DD</span>}
+        <div className="spacer" />
+        {/* Drag handle — press/hold here (or anywhere not a button) to drag. */}
+        <button
+          type="button"
+          className="btn secondary small drag-handle"
+          title="Drag to reorder"
+          aria-label="Drag to reorder"
+          {...attributes}
+          {...listeners}
+        >
+          ⠿
+        </button>
+      </div>
+      <span style={{ flex: 1 }}>{slot.question.prompt.slice(0, 60)}</span>
+      <div className="row" style={{ gap: 4, marginTop: 4 }}>
+        <button
+          type="button"
+          className={`btn small ${slot.isDailyDouble ? "" : "secondary"}`}
+          onClick={onToggleDD}
+          title="Toggle Daily Double"
+        >
+          {slot.isDailyDouble ? "★ DD" : "☆ DD"}
+        </button>
+        <button type="button" className="btn danger small" onClick={onRemove} title="Remove from board">
+          ✕
+        </button>
+      </div>
     </div>
   );
 }
