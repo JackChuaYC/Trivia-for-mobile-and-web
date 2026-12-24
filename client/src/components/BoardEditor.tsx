@@ -94,6 +94,15 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
     }
   }
 
+  async function toggleDailyDouble(slot: BoardSlotWithQuestion) {
+    try {
+      await api.updateSlot(slot.id, { isDailyDouble: !slot.isDailyDouble });
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update slot");
+    }
+  }
+
   const columnCount = Math.max(columns.length, 1);
 
   return (
@@ -107,8 +116,9 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
       </div>
 
       <p className="muted">
-        Each column draws from your library. Click an empty cell to place a question;
-        click a filled cell to remove it.
+        Each column draws from your library. Click an empty cell to place a question.
+        On a filled cell, use <strong>☆ DD</strong> to mark it a Daily Double, or
+        <strong> ✕</strong> to remove it.
       </p>
 
       <div className="board-scroll">
@@ -127,17 +137,33 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
           columns.map((_, column) => {
             const slot = slotAt(column, row);
             return slot ? (
-              <button
-                type="button"
+              <div
                 key={`${column}-${row}`}
                 className="board-cell"
-                onClick={() => removeSlot(slot)}
                 title={`Answer: ${slot.question.answer}`}
               >
                 <span className="val">{slot.value}</span>
-                <span>{slot.question.prompt.slice(0, 60)}</span>
+                <span style={{ flex: 1 }}>{slot.question.prompt.slice(0, 60)}</span>
                 {slot.isDailyDouble && <span className="pill dd">Daily Double</span>}
-              </button>
+                <div className="row" style={{ gap: 4, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className={`btn small ${slot.isDailyDouble ? "" : "secondary"}`}
+                    onClick={() => toggleDailyDouble(slot)}
+                    title="Toggle Daily Double"
+                  >
+                    {slot.isDailyDouble ? "★ DD" : "☆ DD"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn danger small"
+                    onClick={() => removeSlot(slot)}
+                    title="Remove from board"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
             ) : (
               <button
                 type="button"
