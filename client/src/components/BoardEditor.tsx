@@ -161,7 +161,10 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
    * Rows are first parked at temporary (negative) rows to dodge the
    * @@unique([board,column,row]) constraint, then written to their final positions.
    */
-  async function reorderColumn(column: number, orderedSlotIds: string[]) {
+  /** Persist a column's new order to the server (background). On failure, refetch to
+   *  revert the optimistic local update. On success we keep the optimistic state (it
+   *  already matches), so there's no visible snap-back while requests are in flight. */
+  async function reorderColumn(orderedSlotIds: string[]) {
     try {
       // Phase 1: park each slot at a high, non-colliding temp row to free the target
       // rows. Must be >= 0 (the server rejects negative rows) and well above real rows
@@ -173,9 +176,9 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
       for (let i = 0; i < orderedSlotIds.length; i++) {
         await api.updateSlot(orderedSlotIds[i], { row: i, value: DEFAULT_VALUES[i] });
       }
-      await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to reorder");
+      await reload(); // revert the optimistic update to the server's truth
     }
   }
 
@@ -201,7 +204,24 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
     const to = ids.indexOf(overId);
     if (from === -1 || to === -1) return;
     ids.splice(to, 0, ids.splice(from, 1)[0]);
-    void reorderColumn(dragged.column, ids);
+
+    // Optimistic update: apply the new rows/values to local state IMMEDIATELY so the
+    // card stays where it was dropped (no snap-back while the server saves in the
+    // background). reorderColumn reverts via reload() only if the save fails.
+    const newRowById = new Map(ids.map((id, i) => [id, i]));
+    setBoard((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        slots: prev.slots.map((s) =>
+          s.column === dragged.column && newRowById.has(s.id)
+            ? { ...s, row: newRowById.get(s.id)!, value: DEFAULT_VALUES[newRowById.get(s.id)!] }
+            : s
+        ),
+      };
+    });
+
+    void reorderColumn(ids);
   }
 
   const columnCount = Math.max(columns.length, 1);
