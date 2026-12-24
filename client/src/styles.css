@@ -439,6 +439,20 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
 }
 .board-cell.empty:hover { border-color: var(--gold); color: var(--gold); transform: none; box-shadow: none; }
 
+/* Column-major editor layout: each column is a vertical sortable list. */
+.board-columns { display: grid; gap: 10px; align-items: start; }
+/* The card shown under the pointer while dragging (DragOverlay). */
+.board-cell.dragging-overlay {
+  box-shadow: var(--shadow-md), var(--shadow-glow);
+  border-color: var(--gold);
+  transform: scale(1.03);
+  cursor: grabbing;
+}
+/* Drag handle: touch-action:none lets a long-press drag work on phones without the
+   page scrolling/zooming stealing the gesture. */
+.drag-handle { cursor: grab; touch-action: none; }
+.drag-handle:active { cursor: grabbing; }
+
 /* Modal / overlay (for the question picker etc.) */
 .modal-backdrop {
   position: fixed;

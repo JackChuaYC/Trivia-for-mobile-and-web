@@ -9,7 +9,7 @@
  * Phase 3 covers session lifecycle + lobby. Buzzer/gameplay events come in Phase 4+.
  */
 
-import type { Player, Team } from "./domain.js";
+import type { Player, Team, JackpardyView } from "./domain.js";
 
 /**
  * Buzzer phase:
@@ -40,6 +40,9 @@ export interface SessionSnapshot {
   started: boolean;
   /** current buzzer state. */
   buzzer: BuzzerState;
+  /** Live game view when a game mode is active (null in the lobby / no mode loaded).
+   *  The host's snapshot includes the active clue's answer; others' do not. */
+  game: JackpardyView | null;
   /** id of the player this snapshot is being sent to, when the recipient is a player. */
   youId?: string;
 }
@@ -146,6 +149,73 @@ export interface ClientToServerEvents {
   /** A read-only big-screen board display attaches to a session by room code. */
   "board:join": (
     payload: { roomCode: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  // ---- Jackpardy game flow (Phase 5a) ----
+
+  /** Host loads a board into the session, starting a Jackpardy game. */
+  "host:loadBoard": (
+    payload: { hostToken: string; boardId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host reveals a clue by its slot id (phase -> "clue"). */
+  "host:selectClue": (
+    payload: { hostToken: string; slotId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host dismisses the active clue without judging, returning to the board. */
+  "host:closeClue": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host sets the Daily Double wager + the player it's for (any amount). */
+  "host:setDailyDouble": (
+    payload: { hostToken: string; playerId: string; wager: number },
+    ack: (res: Ack) => void
+  ) => void;
+
+  // ---- Jackpardy rounds + Final (Phase 5c) ----
+
+  /**
+   * Host configures and starts the game with up to 2 board rounds (chosen up front)
+   * and an optional Final Jackpardy question. Round 2 values are auto-doubled server-side.
+   * Replaces host:loadBoard for the multi-round flow.
+   */
+  "host:startRounds": (
+    payload: { hostToken: string; boardIds: string[]; finalQuestionId?: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host advances from a completed board round to the next round. */
+  "host:nextRound": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host begins Final Jackpardy (after the last board round). */
+  "host:startFinal": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host advances the Final sub-phase: wager -> clue -> reveal. */
+  "host:finalAdvance": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host judges one player's Final answer, applying +/-their wager. */
+  "host:finalJudge": (
+    payload: { hostToken: string; playerId: string; correct: boolean },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Player submits their Final Jackpardy wager (during the "wager" sub-phase). */
+  "player:finalWager": (payload: { wager: number }, ack: (res: Ack) => void) => void;
+
+  /** Player submits their typed Final answer (during the "clue" sub-phase). */
+  "player:finalAnswer": (payload: { answer: string }, ack: (res: Ack) => void) => void;
+
+  /**
+   * Host judges the active clue for a player.
+   * - correct=true  -> +amount to the player; clue marked used; back to board.
+   * - correct=false -> -amount from the player; (PR 5b will auto-open the steal).
+   * `amount` defaults to the clue value on the server if omitted (custom overrides it).
+   */
+  "host:judge": (
+    payload: { hostToken: string; playerId: string; correct: boolean; amount?: number },
     ack: (res: Ack) => void
   ) => void;
 }

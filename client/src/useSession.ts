@@ -131,6 +131,60 @@ export function useSession() {
     []
   );
 
+  // ---- Jackpardy game flow ----
+  const loadBoard = useCallback(
+    (hostToken: string, boardId: string) => emitAck("host:loadBoard", { hostToken, boardId }),
+    []
+  );
+  const startRounds = useCallback(
+    (hostToken: string, boardIds: string[], finalQuestionId?: string) =>
+      emitAck("host:startRounds", { hostToken, boardIds, finalQuestionId }),
+    []
+  );
+  const nextRound = useCallback(
+    (hostToken: string) => emitAck("host:nextRound", { hostToken }),
+    []
+  );
+  const startFinal = useCallback(
+    (hostToken: string) => emitAck("host:startFinal", { hostToken }),
+    []
+  );
+  const finalAdvance = useCallback(
+    (hostToken: string) => emitAck("host:finalAdvance", { hostToken }),
+    []
+  );
+  const finalJudge = useCallback(
+    (hostToken: string, playerId: string, correct: boolean) =>
+      emitAck("host:finalJudge", { hostToken, playerId, correct }),
+    []
+  );
+  const finalWager = useCallback(
+    (wager: number) => emitAck("player:finalWager", { wager }),
+    []
+  );
+  const finalAnswer = useCallback(
+    (answer: string) => emitAck("player:finalAnswer", { answer }),
+    []
+  );
+  const selectClue = useCallback(
+    (hostToken: string, slotId: string) => emitAck("host:selectClue", { hostToken, slotId }),
+    []
+  );
+  const closeClue = useCallback(
+    (hostToken: string) => emitAck("host:closeClue", { hostToken }),
+    []
+  );
+  const setDailyDouble = useCallback(
+    (hostToken: string, playerId: string, wager: number) =>
+      emitAck("host:setDailyDouble", { hostToken, playerId, wager }),
+    []
+  );
+  const judge = useCallback(
+    (hostToken: string, playerId: string, correct: boolean, amount?: number) =>
+      emitAck("host:judge", { hostToken, playerId, correct, amount }),
+    []
+  );
+
   return {
     snapshot,
     closedReason,
@@ -156,5 +210,18 @@ export function useSession() {
     buzz,
     // board
     joinBoard,
+    // jackpardy
+    loadBoard,
+    startRounds,
+    nextRound,
+    startFinal,
+    finalAdvance,
+    finalJudge,
+    finalWager,
+    finalAnswer,
+    selectClue,
+    closeClue,
+    setDailyDouble,
+    judge,
   };
 }

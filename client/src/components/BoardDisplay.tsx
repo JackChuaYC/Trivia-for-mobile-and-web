@@ -89,6 +89,9 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
     <div className="container stack">
       <header className="row">
         <h1 style={{ margin: 0 }}>Jackpardy</h1>
+        {snap.game && snap.game.phase !== "final" && (
+          <span className="pill">Round {snap.game.round} / {snap.game.totalRounds}</span>
+        )}
         <div className="spacer" />
         <span className="room-code-display" style={{ fontSize: "1.8rem" }}>{snap.roomCode}</span>
       </header>
@@ -106,6 +109,9 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
           </span>
         </div>
       )}
+
+      {/* The live game board / active clue (public — never the answer) */}
+      {snap.game && <BoardArea game={snap.game} players={snap.players} />}
 
       <div className="grid-2">
         <div className="card stack">
@@ -129,10 +135,121 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
 
-      <p className="muted" style={{ textAlign: "center" }}>
-        The game board appears here in the next update.
-      </p>
+/** The public board: grid, revealed clue, round-complete, or Final Jackpardy.
+ *  The answer is never present here (server strips it from non-host snapshots). */
+function BoardArea({
+  game,
+  players,
+}: {
+  game: NonNullable<ReturnType<typeof useSession>["snapshot"]>["game"];
+  players: Player[];
+}) {
+  if (!game) return null;
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
+
+  // Final Jackpardy.
+  if (game.phase === "final" && game.final) {
+    const f = game.final;
+    return (
+      <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+        <h2 style={{ color: "var(--gold)" }}>Final Jackpardy</h2>
+        <span className="pill gold">{f.category}</span>
+        {f.phase === "wager" && <p className="muted">Players are entering their wagers…</p>}
+        {f.phase !== "wager" && (
+          <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.4rem, 4vw, 2.6rem)", margin: 0 }}>
+            {f.prompt}
+          </p>
+        )}
+        {f.phase === "reveal" && (
+          <div className="stack" style={{ width: "100%" }}>
+            {f.entries.map((e) => (
+              <div key={e.playerId} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+                <strong style={{ flex: 1 }}>{nameOf(e.playerId)}</strong>
+                <span>“{e.answer ?? "—"}”</span>
+                <span className="pill gold">{e.wager ?? 0}</span>
+                {e.judged && <span className="pill">✓</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Round complete interstitial.
+  if (game.phase === "roundComplete") {
+    return (
+      <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+        <h2>Round {game.round} complete</h2>
+        <p className="muted">
+          {game.hasNextRound ? "Next round coming up…" : "Final Jackpardy next…"}
+        </p>
+      </div>
+    );
+  }
+
+  if (game.phase === "clue" && game.activeClue) {
+    const c = game.activeClue;
+    return (
+      <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+        <div className="row-wrap" style={{ justifyContent: "center" }}>
+          <span className="pill gold">{c.value}</span>
+          <strong>{c.columnLabel}</strong>
+          {c.isDailyDouble && <span className="pill dd">Daily Double</span>}
+        </div>
+        {c.mediaUrl && c.type === "image" && (
+          <img src={c.mediaUrl} alt="" style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
+        )}
+        {c.mediaUrl && c.type === "audio" && <audio src={c.mediaUrl} controls />}
+        {c.mediaUrl && c.type === "video" && (
+          <video src={c.mediaUrl} controls style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
+        )}
+        {c.isDailyDouble && !c.prompt ? (
+          <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 6vw, 3.4rem)", margin: 0, color: "var(--gold)" }}>
+            DAILY DOUBLE
+          </p>
+        ) : (
+          <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.4rem, 4vw, 2.6rem)", margin: 0 }}>
+            {c.prompt}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // Board phase: the grid, used cells darkened.
+  const rows = [...new Set(game.cells.map((c) => c.row))].sort((a, b) => a - b);
+  return (
+    <div className="card">
+      <div className="board-scroll">
+        <div
+          className="board-grid"
+          style={{ gridTemplateColumns: `repeat(${game.columns.length}, minmax(120px, 1fr))` }}
+        >
+          {game.columns.map((label, i) => (
+            <div key={`h-${i}`} className="board-head">{label}</div>
+          ))}
+          {rows.map((row) =>
+            game.columns.map((_, col) => {
+              const cell = game.cells.find((cc) => cc.column === col && cc.row === row);
+              if (!cell) return <div key={`${col}-${row}`} className="board-cell empty" />;
+              return (
+                <div
+                  key={cell.slotId}
+                  className="board-cell"
+                  style={cell.used ? { opacity: 0.25 } : undefined}
+                >
+                  {!cell.used && <span className="val">{cell.value}</span>}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
     </div>
   );
 }

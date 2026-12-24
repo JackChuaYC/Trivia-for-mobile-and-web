@@ -123,6 +123,52 @@ arrival order and declares one winner. No client timing is trusted.
   and renders public state (scores, team totals, buzz banner). No controls, no answers. The
   board grid + active clue are added in Phase 5.
 
+## Jackpardy game flow (Phase 5)
+
+Built behind a `GameMode` interface (Strategy). `GameSession` stays generic (players,
+teams, buzzer, scores) and holds an optional `mode`; `JackpardyMode` owns the game flow and
+contributes a role-aware `view()` to the snapshot.
+
+```
+GameSession ── mode: GameMode ──▶ JackpardyMode (board cells, active clue, phase)
+   snapshot.game = mode.view({ isHost })   // host view includes the clue answer; others don't
+```
+
+### PR 5a (board + clue + scoring)
+- `host:loadBoard` → server loads a JackpardyBoard (Prisma) into a new `JackpardyMode`.
+- `host:selectClue` → reveals a clue (phase "clue"); `host:closeClue` → back to board.
+- `host:judge { playerId, correct, amount? }` → `JackpardyMode.judgeActive` returns the signed
+  delta (+value / -value, or `amount` if given); the session applies it, marks the clue used,
+  resets the buzzer. Host does all clicking; players only buzz.
+- The clue `answer` is included only in the host's snapshot view, never players/board.
+
+### Three displays in play
+- `/host`: board picker → clickable grid → clue view with answer + arm buzzer + Correct/Wrong/custom.
+- `/`: player sees the clue text + buzzer.
+- `/board`: public grid (used cells darken) and the revealed clue with media — never the answer.
+
+### PR 5b (Daily Double + automatic steal)
+- **Automatic steal-on-wrong:** `JackpardyMode.judgeActive` returns `resolved`. A wrong answer
+  on a NORMAL clue applies −value but is NOT resolved; the session calls `stealReopen(playerId)`
+  — locks out that player, re-arms the buzzer for everyone else, clue stays open. Correct (or a
+  Daily Double) resolves and resets the buzzer.
+- **Daily Double:** no buzzing. The host picks the player + enters a wager (`host:setDailyDouble`,
+  any amount). The clue prompt/media are hidden from players + board until the wager is set
+  (the board shows "DAILY DOUBLE"). Then the host judges Correct/Wrong applying ±wager to that
+  player; always resolves.
+
+### PR 5c (rounds + Final Jackpardy)
+- **Rounds:** `host:startRounds { boardIds[1..2], finalQuestionId? }` builds a `JackpardyMode`
+  with up to 2 rounds. **Round 2 values are auto-doubled** (`value * 2^(roundIndex)`). When a
+  round's clues are all used → phase `"roundComplete"`; `host:nextRound` advances. Scores carry.
+- **Final Jackpardy:** `host:startFinal` seeds entries for connected players with a positive
+  score. Sub-phases via `host:finalAdvance`: `wager` → `clue` → `reveal`.
+  - Players submit `player:finalWager` (server clamps to 0..their score) and `player:finalAnswer`.
+  - Wagers/answers are hidden room-wide until `reveal`; the clue answer stays host-only.
+  - `host:finalJudge { playerId, correct }` applies ±that player's wager.
+- Board display shows a round indicator, round-complete interstitial, and the Final
+  (category → clue → reveal with everyone's answers).
+
 ## Security note
 
 The `answer` field is only returned by host-authenticated routes. Players (added in

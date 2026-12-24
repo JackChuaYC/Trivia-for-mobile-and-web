@@ -81,6 +81,96 @@ export interface BoardSummary {
   updatedAt: string;
 }
 
+/**
+ * Live Jackpardy game state (ephemeral, in the running session — not the DB).
+ * The board grid is derived from the chosen JackpardyBoard; each cell tracks whether
+ * it's been used. `activeClue` is the clue currently revealed, if any.
+ */
+
+/** One cell on the live board grid. `answer` is host-only (stripped for others). */
+export interface LiveCell {
+  slotId: string;
+  column: number;
+  row: number;
+  columnLabel: string;
+  value: number;
+  isDailyDouble: boolean;
+  /** true once this clue has been played (shows dark/used on the board). */
+  used: boolean;
+}
+
+/** The clue currently revealed to the room. */
+export interface ActiveClue {
+  slotId: string;
+  columnLabel: string;
+  value: number;
+  isDailyDouble: boolean;
+  type: QuestionType;
+  prompt: string;
+  mediaUrl?: string;
+  /** The correct answer — ONLY included in the host's snapshot, never players/board. */
+  answer?: string;
+  /** Daily Double only: the wager once set by the host (null until entered). */
+  ddWager?: number | null;
+  /** Daily Double only: the player the wager is for (null until chosen). */
+  ddPlayerId?: string | null;
+}
+
+/**
+ * Final Jackpardy sub-phase (within phase === "final"):
+ *  - "wager":  category shown; players enter wagers on their phones.
+ *  - "clue":   clue revealed; players type their answers.
+ *  - "reveal": host reveals + judges each player's wager/answer.
+ */
+export type FinalPhase = "wager" | "clue" | "reveal";
+
+/** One player's Final Jackpardy entry (wager + typed answer + whether submitted). */
+export interface FinalEntry {
+  playerId: string;
+  wager: number | null;
+  answer: string | null;
+  /** Whether the host has already judged this entry (reveal phase). */
+  judged: boolean;
+}
+
+/** Final Jackpardy view. The clue prompt is shown only from the "clue" sub-phase on;
+ *  the answer is host-only. */
+export interface FinalView {
+  phase: FinalPhase;
+  category: string;
+  /** Shown from the "clue" sub-phase onward (empty string during "wager"). */
+  prompt: string;
+  /** Host-only correct answer. */
+  answer?: string;
+  entries: FinalEntry[];
+}
+
+/** Live Jackpardy view carried in the session snapshot when a Jackpardy game is active. */
+export interface JackpardyView {
+  mode: "jackpardy";
+  boardName: string;
+  /** Distinct column headings in order (for rendering the grid). */
+  columns: string[];
+  cells: LiveCell[];
+  activeClue: ActiveClue | null;
+  /**
+   * Phase of play:
+   *  - "board": choosing a clue
+   *  - "clue": a clue is revealed (buzzer may be armed)
+   *  - "roundComplete": all clues used; host advances to the next round or Final
+   *  - "final": Final Jackpardy round
+   */
+  phase: "board" | "clue" | "roundComplete" | "final";
+  /** 1-based current round number. */
+  round: number;
+  /** Total rounds configured (1 or 2). */
+  totalRounds: number;
+  /** true when there's a further board round to advance to. */
+  hasNextRound: boolean;
+  /** Final Jackpardy state, present once phase === "final". */
+  final: FinalView | null;
+}
+
 /** A player as tracked in a live session (not persisted long-term). */
 export interface Player {
   id: string;

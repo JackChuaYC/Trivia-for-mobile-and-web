@@ -18,6 +18,9 @@ import type {
 import { verifyHostToken } from "../auth.js";
 import { sessionStore } from "./SessionStore.js";
 import type { GameSession } from "./GameSession.js";
+import { prisma } from "../db.js";
+import { JackpardyMode, type FinalQuestionInput } from "../modes/JackpardyMode.js";
+import type { JackpardyBoard } from "@jackpardy/shared";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type AppSocket = Socket<
@@ -259,6 +262,215 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     socket.emit("session:update", session.snapshot());
   });
 
+  // ---- Jackpardy: host loads a board (starts the game) ----
+  socket.on("host:loadBoard", async ({ hostToken, boardId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const board = await fetchBoardShared(boardId);
+    if (!board) { ack({ ok: false, message: "Board not found" }); return; }
+    if (board.slots.length === 0) { ack({ ok: false, message: "That board has no clues yet" }); return; }
+    session.mode = new JackpardyMode([board]);
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host starts the game with up to 2 rounds + optional Final ----
+  socket.on("host:startRounds", async ({ hostToken, boardIds, finalQuestionId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    if (boardIds.length < 1 || boardIds.length > 2) {
+      ack({ ok: false, message: "Pick 1 or 2 boards" });
+      return;
+    }
+    const boards = [];
+    for (const id of boardIds) {
+      const b = await fetchBoardShared(id);
+      if (!b) { ack({ ok: false, message: `Board not found: ${id}` }); return; }
+      if (b.slots.length === 0) { ack({ ok: false, message: `Board "${b.name}" has no clues` }); return; }
+      boards.push(b);
+    }
+    let finalQuestion: FinalQuestionInput | undefined;
+    if (finalQuestionId) {
+      const q = await prisma.question.findUnique({
+        where: { id: finalQuestionId },
+        include: { category: true },
+      });
+      if (!q) { ack({ ok: false, message: "Final question not found" }); return; }
+      finalQuestion = { category: q.category.name, prompt: q.prompt, answer: q.answer };
+    }
+    session.mode = new JackpardyMode(boards, finalQuestion);
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: advance to the next board round ----
+  socket.on("host:nextRound", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) { ack({ ok: false, message: "No Jackpardy board loaded" }); return; }
+    const res = mode.nextRound();
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot advance" }); return; }
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: start Final Jackpardy ----
+  socket.on("host:startFinal", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) { ack({ ok: false, message: "No Jackpardy board loaded" }); return; }
+    // Eligible players: connected, with a positive score (can't wager with <= 0).
+    const eligible = session.connectedPlayerIds().filter((id) => (session.getPlayer(id)?.score ?? 0) > 0);
+    if (eligible.length === 0) { ack({ ok: false, message: "No eligible players (need a positive score)" }); return; }
+    const res = mode.startFinal(eligible);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot start Final" }); return; }
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: advance Final sub-phase (wager -> clue -> reveal) ----
+  socket.on("host:finalAdvance", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) { ack({ ok: false, message: "No Jackpardy board loaded" }); return; }
+    const res = mode.finalAdvance();
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot advance Final" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host judges one Final answer (±wager) ----
+  socket.on("host:finalJudge", ({ hostToken, playerId, correct }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) { ack({ ok: false, message: "No Jackpardy board loaded" }); return; }
+    const res = mode.judgeFinal(playerId, correct);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot judge" }); return; }
+    session.adjustScore(playerId, res.delta);
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Player: submit Final wager ----
+  socket.on("player:finalWager", ({ wager }, ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) { ack({ ok: false, message: "No game active" }); return; }
+    // Clamp the wager to [0, current score] — can't bet more than you have, or negative.
+    const score = session.getPlayer(socket.data.playerId!)?.score ?? 0;
+    const clamped = Math.max(0, Math.min(Math.round(wager), score));
+    const res = mode.setFinalWager(socket.data.playerId!, clamped);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot set wager" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Player: submit Final answer ----
+  socket.on("player:finalAnswer", ({ answer }, ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) { ack({ ok: false, message: "No game active" }); return; }
+    const res = mode.setFinalAnswer(socket.data.playerId!, answer.trim());
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot submit answer" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host selects (reveals) a clue ----
+  socket.on("host:selectClue", ({ hostToken, slotId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    const res = mode.selectClue(slotId);
+    if (!res.ok) {
+      ack({ ok: false, message: res.message ?? "Cannot select that clue" });
+      return;
+    }
+    // Reset the buzzer for the new clue (idle until the host arms it).
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host dismisses the active clue (no judging) ----
+  socket.on("host:closeClue", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    mode.closeClue();
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host judges the active clue for a player ----
+  socket.on("host:judge", ({ hostToken, playerId, correct, amount }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    if (!session.getPlayer(playerId)) {
+      ack({ ok: false, message: "Player not found" });
+      return;
+    }
+    const res = mode.judgeActive(correct, amount);
+    if (!res.ok) {
+      ack({ ok: false, message: res.message ?? "No active clue" });
+      return;
+    }
+    session.adjustScore(playerId, res.delta);
+    if (res.resolved) {
+      // Clue finished (correct answer, or a Daily Double). Clear the buzzer.
+      session.resetBuzzer();
+    } else {
+      // Wrong on a normal clue -> automatic steal: lock out this player, re-arm for the rest.
+      session.stealReopen(playerId);
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Jackpardy: host sets the Daily Double wager (+ which player) ----
+  socket.on("host:setDailyDouble", ({ hostToken, playerId, wager }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = jackpardyMode(session);
+    if (!mode) {
+      ack({ ok: false, message: "No Jackpardy board loaded" });
+      return;
+    }
+    if (!session.getPlayer(playerId)) {
+      ack({ ok: false, message: "Player not found" });
+      return;
+    }
+    const res = mode.setDailyDoubleWager(playerId, wager);
+    if (!res.ok) {
+      ack({ ok: false, message: res.message ?? "Cannot set wager" });
+      return;
+    }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
   // ---- Disconnect: keep seats, drop host presence ----
   socket.on("disconnect", () => {
     const roomCode = socket.data.roomCode;
@@ -292,6 +504,49 @@ function requireHostSession(
     return null;
   }
   return session;
+}
+
+/** Narrow the session's mode to JackpardyMode, or null if no Jackpardy game is active. */
+function jackpardyMode(session: GameSession): JackpardyMode | null {
+  return session.mode instanceof JackpardyMode ? session.mode : null;
+}
+
+/** Load a board from the DB and map it to the shared JackpardyBoard shape. */
+async function fetchBoardShared(boardId: string): Promise<JackpardyBoard | null> {
+  const board = await prisma.jackpardyBoard.findUnique({
+    where: { id: boardId },
+    include: {
+      slots: { orderBy: [{ column: "asc" }, { row: "asc" }], include: { question: true } },
+    },
+  });
+  if (!board) return null;
+  return {
+    id: board.id,
+    name: board.name,
+    createdAt: board.createdAt.toISOString(),
+    updatedAt: board.updatedAt.toISOString(),
+    slots: board.slots.map((s) => ({
+      id: s.id,
+      boardId: s.boardId,
+      questionId: s.questionId,
+      columnLabel: s.columnLabel,
+      column: s.column,
+      row: s.row,
+      value: s.value,
+      isDailyDouble: s.isDailyDouble,
+      question: {
+        id: s.question.id,
+        categoryId: s.question.categoryId,
+        type: s.question.type as "text" | "image" | "audio" | "video",
+        prompt: s.question.prompt,
+        mediaUrl: s.question.mediaUrl ?? undefined,
+        answer: s.question.answer,
+        defaultValue: s.question.defaultValue,
+        createdAt: s.question.createdAt.toISOString(),
+        updatedAt: s.question.updatedAt.toISOString(),
+      },
+    })),
+  };
 }
 
 /** Resolve the player's session, or ack an error. */
