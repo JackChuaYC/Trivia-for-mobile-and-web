@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
-import type { BoardSummary, JackpardyView, Player, BuzzerState } from "@jackpardy/shared";
-import { api, getToken, ApiError } from "../api.js";
+import type {
+  BoardSummary,
+  JackpardyView,
+  Player,
+  BuzzerState,
+  CategoryWithQuestions,
+  FinalView,
+} from "@jackpardy/shared";
+import { api, getToken } from "../api.js";
 import { useSession } from "../useSession.js";
 
 /**
@@ -23,38 +30,20 @@ export function HostGame({
   players: Player[];
 }) {
   const hostToken = getToken() ?? "";
-  const [boards, setBoards] = useState<BoardSummary[]>([]);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (game) return; // board already loaded; no need to list
-    void api.listBoards().then(setBoards).catch(() => setBoards([]));
-  }, [game]);
-
-  // No board loaded yet: show the picker.
+  // No game configured yet: show the rounds + Final setup.
   if (!game) {
-    return (
-      <div className="card stack">
-        <h2>Load a board</h2>
-        {error && <div className="error">{error}</div>}
-        {boards.length === 0 && <p className="muted">No boards yet. Create one in the Boards tab.</p>}
-        {boards.map((b) => (
-          <div key={b.id} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
-            <span style={{ flex: 1, fontWeight: 600 }}>{b.name}</span>
-            <span className="pill">{b.slotCount} clues</span>
-            <button
-              className="btn small"
-              onClick={async () => {
-                const res = await session.loadBoard(hostToken, b.id);
-                if (!res.ok) setError(res.message);
-              }}
-            >
-              Load
-            </button>
-          </div>
-        ))}
-      </div>
-    );
+    return <RoundsSetup session={session} hostToken={hostToken} />;
+  }
+
+  // Final Jackpardy.
+  if (game.phase === "final" && game.final) {
+    return <HostFinal session={session} final={game.final} players={players} hostToken={hostToken} />;
+  }
+
+  // A board round is complete: advance to the next round or start Final.
+  if (game.phase === "roundComplete") {
+    return <HostRoundComplete session={session} game={game} players={players} hostToken={hostToken} />;
   }
 
   // A clue is revealed: show the host's clue + judging controls.
@@ -72,6 +61,113 @@ export function HostGame({
 
   // Board phase: the clickable grid.
   return <HostBoard session={session} game={game} hostToken={hostToken} />;
+}
+
+/** Up-front setup: pick round 1, optional round 2, optional Final question. */
+function RoundsSetup({
+  session,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  hostToken: string;
+}) {
+  const [boards, setBoards] = useState<BoardSummary[]>([]);
+  const [library, setLibrary] = useState<CategoryWithQuestions[]>([]);
+  const [round1, setRound1] = useState<string>("");
+  const [round2, setRound2] = useState<string>("");
+  const [finalQ, setFinalQ] = useState<string>("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void api.listBoards().then(setBoards).catch(() => setBoards([]));
+    void api.listCategories().then(setLibrary).catch(() => setLibrary([]));
+  }, []);
+
+  async function start() {
+    if (!round1) { setError("Pick at least Round 1"); return; }
+    const boardIds = round2 ? [round1, round2] : [round1];
+    const res = await session.startRounds(hostToken, boardIds, finalQ || undefined);
+    if (!res.ok) setError(res.message);
+  }
+
+  return (
+    <div className="card stack">
+      <h2>Set up the game</h2>
+      {error && <div className="error">{error}</div>}
+      {boards.length === 0 && <p className="muted">No boards yet. Create one in the Boards tab.</p>}
+      <div>
+        <label htmlFor="r1">Round 1 board</label>
+        <select id="r1" value={round1} onChange={(e) => setRound1(e.target.value)}>
+          <option value="">Select…</option>
+          {boards.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.slotCount})</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="r2">Round 2 board (optional — values are doubled)</label>
+        <select id="r2" value={round2} onChange={(e) => setRound2(e.target.value)}>
+          <option value="">None (single round)</option>
+          {boards.filter((b) => b.id !== round1).map((b) => (
+            <option key={b.id} value={b.id}>{b.name} ({b.slotCount})</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="fq">Final Jackpardy question (optional)</label>
+        <select id="fq" value={finalQ} onChange={(e) => setFinalQ(e.target.value)}>
+          <option value="">None</option>
+          {library.map((cat) => (
+            <optgroup key={cat.id} label={cat.name}>
+              {cat.questions.map((q) => (
+                <option key={q.id} value={q.id}>{q.prompt.slice(0, 60)}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <button className="btn" onClick={start} disabled={!round1}>Start game</button>
+    </div>
+  );
+}
+
+/** Interstitial when a board round's clues are all used. */
+function HostRoundComplete({
+  session,
+  game,
+  players,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: JackpardyView;
+  players: Player[];
+  hostToken: string;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const leader = [...players].sort((a, b) => b.score - a.score)[0];
+  return (
+    <div className="card stack">
+      <h2>Round {game.round} complete</h2>
+      {error && <div className="error">{error}</div>}
+      {leader && <p className="muted">Leader: <strong>{leader.name}</strong> ({leader.score})</p>}
+      <div className="row-wrap">
+        {game.hasNextRound && (
+          <button className="btn" onClick={async () => {
+            const r = await session.nextRound(hostToken);
+            if (!r.ok) setError(r.message);
+          }}>
+            Start Round {game.round + 1} (values doubled)
+          </button>
+        )}
+        {!game.hasNextRound && (
+          <button className="btn" onClick={async () => {
+            const r = await session.startFinal(hostToken);
+            if (!r.ok) setError(r.message);
+          }}>
+            Start Final Jackpardy
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function HostBoard({
@@ -324,6 +420,92 @@ function HostClue({
           </div>
         </details>
       </div>
+    </div>
+  );
+}
+
+/** Host's Final Jackpardy flow: wager -> clue -> reveal + per-player judging. */
+function HostFinal({
+  session,
+  final,
+  players,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  final: FinalView;
+  players: Player[];
+  hostToken: string;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
+
+  async function advance() {
+    const r = await session.finalAdvance(hostToken);
+    if (!r.ok) setError(r.message);
+  }
+  async function judge(playerId: string, correct: boolean) {
+    const r = await session.finalJudge(hostToken, playerId, correct);
+    if (!r.ok) setError(r.message);
+  }
+
+  const wageredCount = final.entries.filter((e) => e.wager != null).length;
+  const answeredCount = final.entries.filter((e) => e.answer != null).length;
+
+  return (
+    <div className="card stack">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Final Jackpardy</h2>
+        <div className="spacer" />
+        <span className="pill">{final.phase}</span>
+      </div>
+      {error && <div className="error">{error}</div>}
+
+      <div className="row-wrap">
+        <span className="pill gold">Category: {final.category}</span>
+      </div>
+
+      {final.phase === "wager" && (
+        <>
+          <p className="muted">Players are entering wagers on their phones ({wageredCount}/{final.entries.length} in).</p>
+          <button className="btn" onClick={advance}>Reveal clue → open answers</button>
+        </>
+      )}
+
+      {final.phase === "clue" && (
+        <>
+          <div className="list-item">
+            <span style={{ fontSize: "1.1rem" }}>{final.prompt}</span>
+            <span style={{ color: "var(--gold)" }}>Answer: {final.answer}</span>
+          </div>
+          <p className="muted">Players are typing answers ({answeredCount}/{final.entries.length} in).</p>
+          <button className="btn" onClick={advance}>Lock answers → reveal &amp; judge</button>
+        </>
+      )}
+
+      {final.phase === "reveal" && (
+        <div className="stack">
+          <div className="list-item">
+            <span style={{ fontSize: "1.1rem" }}>{final.prompt}</span>
+            <span style={{ color: "var(--gold)" }}>Correct answer: {final.answer}</span>
+          </div>
+          {final.entries.map((e) => (
+            <div key={e.playerId} className="list-item">
+              <div className="row-wrap">
+                <strong>{nameOf(e.playerId)}</strong>
+                <span className="pill gold">wager {e.wager ?? 0}</span>
+                {e.judged && <span className="pill">judged</span>}
+              </div>
+              <span>Answer: “{e.answer ?? "—"}”</span>
+              {!e.judged && (
+                <div className="row-wrap">
+                  <button className="btn small" onClick={() => judge(e.playerId, true)}>Correct (+{e.wager ?? 0})</button>
+                  <button className="btn danger small" onClick={() => judge(e.playerId, false)}>Wrong (-{e.wager ?? 0})</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

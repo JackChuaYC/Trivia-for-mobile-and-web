@@ -89,6 +89,9 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
     <div className="container stack">
       <header className="row">
         <h1 style={{ margin: 0 }}>Jackpardy</h1>
+        {snap.game && snap.game.phase !== "final" && (
+          <span className="pill">Round {snap.game.round} / {snap.game.totalRounds}</span>
+        )}
         <div className="spacer" />
         <span className="room-code-display" style={{ fontSize: "1.8rem" }}>{snap.roomCode}</span>
       </header>
@@ -108,7 +111,7 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
       )}
 
       {/* The live game board / active clue (public — never the answer) */}
-      {snap.game && <BoardArea game={snap.game} />}
+      {snap.game && <BoardArea game={snap.game} players={snap.players} />}
 
       <div className="grid-2">
         <div className="card stack">
@@ -136,10 +139,58 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
   );
 }
 
-/** The public board: either the grid (board phase) or the revealed clue (clue phase).
+/** The public board: grid, revealed clue, round-complete, or Final Jackpardy.
  *  The answer is never present here (server strips it from non-host snapshots). */
-function BoardArea({ game }: { game: NonNullable<ReturnType<typeof useSession>["snapshot"]>["game"] }) {
+function BoardArea({
+  game,
+  players,
+}: {
+  game: NonNullable<ReturnType<typeof useSession>["snapshot"]>["game"];
+  players: Player[];
+}) {
   if (!game) return null;
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
+
+  // Final Jackpardy.
+  if (game.phase === "final" && game.final) {
+    const f = game.final;
+    return (
+      <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+        <h2 style={{ color: "var(--gold)" }}>Final Jackpardy</h2>
+        <span className="pill gold">{f.category}</span>
+        {f.phase === "wager" && <p className="muted">Players are entering their wagers…</p>}
+        {f.phase !== "wager" && (
+          <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.4rem, 4vw, 2.6rem)", margin: 0 }}>
+            {f.prompt}
+          </p>
+        )}
+        {f.phase === "reveal" && (
+          <div className="stack" style={{ width: "100%" }}>
+            {f.entries.map((e) => (
+              <div key={e.playerId} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+                <strong style={{ flex: 1 }}>{nameOf(e.playerId)}</strong>
+                <span>“{e.answer ?? "—"}”</span>
+                <span className="pill gold">{e.wager ?? 0}</span>
+                {e.judged && <span className="pill">✓</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Round complete interstitial.
+  if (game.phase === "roundComplete") {
+    return (
+      <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+        <h2>Round {game.round} complete</h2>
+        <p className="muted">
+          {game.hasNextRound ? "Next round coming up…" : "Final Jackpardy next…"}
+        </p>
+      </div>
+    );
+  }
 
   if (game.phase === "clue" && game.activeClue) {
     const c = game.activeClue;

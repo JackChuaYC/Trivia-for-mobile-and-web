@@ -157,7 +157,17 @@ GameSession ── mode: GameMode ──▶ JackpardyMode (board cells, active c
   (the board shows "DAILY DOUBLE"). Then the host judges Correct/Wrong applying ±wager to that
   player; always resolves.
 
-PR 5c adds Final Jackpardy.
+### PR 5c (rounds + Final Jackpardy)
+- **Rounds:** `host:startRounds { boardIds[1..2], finalQuestionId? }` builds a `JackpardyMode`
+  with up to 2 rounds. **Round 2 values are auto-doubled** (`value * 2^(roundIndex)`). When a
+  round's clues are all used → phase `"roundComplete"`; `host:nextRound` advances. Scores carry.
+- **Final Jackpardy:** `host:startFinal` seeds entries for connected players with a positive
+  score. Sub-phases via `host:finalAdvance`: `wager` → `clue` → `reveal`.
+  - Players submit `player:finalWager` (server clamps to 0..their score) and `player:finalAnswer`.
+  - Wagers/answers are hidden room-wide until `reveal`; the clue answer stays host-only.
+  - `host:finalJudge { playerId, correct }` applies ±that player's wager.
+- Board display shows a round indicator, round-complete interstitial, and the Final
+  (category → clue → reveal with everyone's answers).
 
 ## Security note
 

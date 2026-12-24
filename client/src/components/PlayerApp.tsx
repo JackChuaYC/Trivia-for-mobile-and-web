@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Player, BuzzerState, Ack } from "@jackpardy/shared";
+import type { Player, BuzzerState, Ack, FinalView } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
 
 const PLAYER_TOKEN_KEY = "jackpardy.playerToken";
@@ -229,14 +229,22 @@ function Lobby({
         </div>
       )}
 
-      {/* Buzzer is hidden for a Daily Double (only the chosen player answers, no buzzing). */}
-      {started && !(snap.game?.phase === "clue" && snap.game.activeClue?.isDailyDouble) && (
-        <Buzzer
-          buzzer={snap.buzzer}
+      {/* Final Jackpardy: wager, then typed answer. Only for players seeded into it. */}
+      {started && snap.game?.phase === "final" && snap.game.final && (
+        <FinalPlayer
+          session={session}
+          final={snap.game.final}
           myId={myId}
-          onBuzz={() => session.buzz()}
+          myScore={me?.score ?? 0}
         />
       )}
+
+      {/* Buzzer only during normal board clues (not Daily Double, not Final). */}
+      {started &&
+        snap.game?.phase !== "final" &&
+        !(snap.game?.phase === "clue" && snap.game.activeClue?.isDailyDouble) && (
+          <Buzzer buzzer={snap.buzzer} myId={myId} onBuzz={() => session.buzz()} />
+        )}
 
       {!started && (
         <div className="card stack">
@@ -358,6 +366,91 @@ function Buzzer({
         {label}
       </button>
       {someoneWon && !iWon && <p className="muted">Someone buzzed first.</p>}
+    </div>
+  );
+}
+
+/**
+ * Final Jackpardy on the player's phone: enter a wager (wager phase), then type an
+ * answer (clue phase). A player not seeded into the Final (e.g. non-positive score)
+ * just sees a spectator message.
+ */
+function FinalPlayer({
+  session,
+  final,
+  myId,
+  myScore,
+}: {
+  session: ReturnType<typeof useSession>;
+  final: FinalView;
+  myId: string | null;
+  myScore: number;
+}) {
+  const [wager, setWager] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const inFinal = myId != null && final.entries.some((e) => e.playerId === myId);
+
+  if (!inFinal) {
+    return (
+      <div className="card stack" style={{ textAlign: "center" }}>
+        <h2>Final Jackpardy</h2>
+        <p className="muted">You're spectating this round.</p>
+      </div>
+    );
+  }
+
+  async function submitWager(e: React.FormEvent) {
+    e.preventDefault();
+    const w = Number(wager);
+    if (Number.isNaN(w)) { setMsg("Wager must be a number"); return; }
+    const res = await session.finalWager(w);
+    setMsg(res.ok ? "Wager submitted ✓ (you can change it until the clue appears)" : res.message);
+  }
+  async function submitAnswer(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await session.finalAnswer(answer);
+    setMsg(res.ok ? "Answer submitted ✓" : res.message);
+  }
+
+  return (
+    <div className="card stack">
+      <div className="row-wrap">
+        <h2 style={{ margin: 0 }}>Final Jackpardy</h2>
+        <span className="pill gold">{final.category}</span>
+      </div>
+      {msg && <p className="muted" style={{ fontSize: "0.85rem" }}>{msg}</p>}
+
+      {final.phase === "wager" && (
+        <form className="stack" onSubmit={submitWager}>
+          <label htmlFor="fw">Your wager (0 – {myScore})</label>
+          <input
+            id="fw"
+            type="number"
+            min={0}
+            max={myScore}
+            value={wager}
+            onChange={(e) => setWager(e.target.value)}
+          />
+          <button className="btn" type="submit">Submit wager</button>
+        </form>
+      )}
+
+      {final.phase === "clue" && (
+        <>
+          <p style={{ fontSize: "1.05rem" }}>{final.prompt}</p>
+          <form className="stack" onSubmit={submitAnswer}>
+            <label htmlFor="fa">Your answer</label>
+            <input id="fa" value={answer} onChange={(e) => setAnswer(e.target.value)} />
+            <button className="btn" type="submit">Submit answer</button>
+          </form>
+        </>
+      )}
+
+      {final.phase === "reveal" && (
+        <p className="muted">Answers are locked. Watch the board for results!</p>
+      )}
     </div>
   );
 }
