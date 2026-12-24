@@ -142,6 +142,32 @@ boardsRouter.put("/slots/:id", async (req, res) => {
     return;
   }
   try {
+    // Enforce AT MOST ONE Daily Double per board: when turning this slot into a DD,
+    // clear the flag on every other slot of the same board first (one transaction).
+    if (parsed.data.isDailyDouble === true) {
+      const current = await prisma.boardSlot.findUnique({
+        where: { id: req.params.id },
+        select: { boardId: true },
+      });
+      if (!current) {
+        res.status(404).json({ error: "Slot not found" });
+        return;
+      }
+      const slot = await prisma.$transaction(async (tx) => {
+        await tx.boardSlot.updateMany({
+          where: { boardId: current.boardId, isDailyDouble: true, NOT: { id: req.params.id } },
+          data: { isDailyDouble: false },
+        });
+        return tx.boardSlot.update({
+          where: { id: req.params.id },
+          data: parsed.data,
+          include: { question: true },
+        });
+      });
+      res.json(slot);
+      return;
+    }
+
     const slot = await prisma.boardSlot.update({
       where: { id: req.params.id },
       data: parsed.data,
