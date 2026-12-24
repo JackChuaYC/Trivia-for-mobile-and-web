@@ -438,6 +438,8 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
   justify-content: center;
 }
 .board-cell.empty:hover { border-color: var(--gold); color: var(--gold); transform: none; box-shadow: none; }
+.board-cell[draggable="true"] { cursor: grab; }
+.board-cell.dragging { opacity: 0.5; outline: 2px dashed var(--gold); }
 
 /* Modal / overlay (for the question picker etc.) */
 .modal-backdrop {
