@@ -163,9 +163,11 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
    */
   async function reorderColumn(column: number, orderedSlotIds: string[]) {
     try {
-      // Phase 1: park each moved slot at a unique temp row to clear the target rows.
+      // Phase 1: park each slot at a high, non-colliding temp row to free the target
+      // rows. Must be >= 0 (the server rejects negative rows) and well above real rows
+      // (0..4), so 100 + i never clashes with a final position or another parked slot.
       for (let i = 0; i < orderedSlotIds.length; i++) {
-        await api.updateSlot(orderedSlotIds[i], { row: -1 - i });
+        await api.updateSlot(orderedSlotIds[i], { row: 100 + i });
       }
       // Phase 2: write final row + matching value in the new order.
       for (let i = 0; i < orderedSlotIds.length; i++) {
@@ -182,9 +184,12 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
   function onDragEnd(e: DragEndEvent) {
     setDragId(null);
     const { active, over } = e;
-    if (!over || active.id === over.id) return;
-    const dragged = board.slots.find((s) => s.id === active.id);
-    const target = board.slots.find((s) => s.id === over.id);
+    if (!over) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    if (activeId === overId) return;
+    const dragged = board.slots.find((s) => s.id === activeId);
+    const target = board.slots.find((s) => s.id === overId);
     if (!dragged || !target || dragged.column !== target.column) return;
 
     // Build the new top-to-bottom order for that column.
@@ -192,8 +197,9 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
       .filter((s) => s.column === dragged.column)
       .sort((a, b) => a.row - b.row);
     const ids = colSlots.map((s) => s.id);
-    const from = ids.indexOf(String(active.id));
-    const to = ids.indexOf(String(over.id));
+    const from = ids.indexOf(activeId);
+    const to = ids.indexOf(overId);
+    if (from === -1 || to === -1) return;
     ids.splice(to, 0, ids.splice(from, 1)[0]);
     void reorderColumn(dragged.column, ids);
   }
