@@ -104,6 +104,11 @@ export class GameSession {
     return this.players.delete(playerId);
   }
 
+  /** Ids of all currently-connected players (used e.g. to seed Final Jackpardy). */
+  connectedPlayerIds(): string[] {
+    return [...this.players.values()].filter((p) => p.connected).map((p) => p.id);
+  }
+
   setScore(playerId: string, score: number): boolean {
     const p = this.players.get(playerId);
     if (!p) return false;

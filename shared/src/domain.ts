@@ -116,6 +116,35 @@ export interface ActiveClue {
   ddPlayerId?: string | null;
 }
 
+/**
+ * Final Jackpardy sub-phase (within phase === "final"):
+ *  - "wager":  category shown; players enter wagers on their phones.
+ *  - "clue":   clue revealed; players type their answers.
+ *  - "reveal": host reveals + judges each player's wager/answer.
+ */
+export type FinalPhase = "wager" | "clue" | "reveal";
+
+/** One player's Final Jackpardy entry (wager + typed answer + whether submitted). */
+export interface FinalEntry {
+  playerId: string;
+  wager: number | null;
+  answer: string | null;
+  /** Whether the host has already judged this entry (reveal phase). */
+  judged: boolean;
+}
+
+/** Final Jackpardy view. The clue prompt is shown only from the "clue" sub-phase on;
+ *  the answer is host-only. */
+export interface FinalView {
+  phase: FinalPhase;
+  category: string;
+  /** Shown from the "clue" sub-phase onward (empty string during "wager"). */
+  prompt: string;
+  /** Host-only correct answer. */
+  answer?: string;
+  entries: FinalEntry[];
+}
+
 /** Live Jackpardy view carried in the session snapshot when a Jackpardy game is active. */
 export interface JackpardyView {
   mode: "jackpardy";
@@ -128,9 +157,18 @@ export interface JackpardyView {
    * Phase of play:
    *  - "board": choosing a clue
    *  - "clue": a clue is revealed (buzzer may be armed)
-   *  - "final": Final Jackpardy round (PR 5c)
+   *  - "roundComplete": all clues used; host advances to the next round or Final
+   *  - "final": Final Jackpardy round
    */
-  phase: "board" | "clue" | "final";
+  phase: "board" | "clue" | "roundComplete" | "final";
+  /** 1-based current round number. */
+  round: number;
+  /** Total rounds configured (1 or 2). */
+  totalRounds: number;
+  /** true when there's a further board round to advance to. */
+  hasNextRound: boolean;
+  /** Final Jackpardy state, present once phase === "final". */
+  final: FinalView | null;
 }
 
 /** A player as tracked in a live session (not persisted long-term). */

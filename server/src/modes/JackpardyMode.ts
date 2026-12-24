@@ -1,18 +1,22 @@
 /**
  * JackpardyMode — the Jeopardy-style game flow (mode 1).
  *
- * Owns the live board (cells + used state), the currently revealed clue, and the
- * phase of play. Judging applies score deltas via a callback supplied by the session,
- * so this class stays focused on game rules and doesn't reach into player storage.
+ * Owns the live board(s), the currently revealed clue, round progression, and the
+ * Final Jackpardy round. Judging/score deltas are returned to the session, which
+ * applies them to players — this class stays focused on game rules.
  *
  * PR 5a: board load, clue reveal/close, value-aware judging (correct/wrong/custom).
- * PR 5b adds Daily Double wagers + automatic steal. PR 5c adds Final Jackpardy.
+ * PR 5b: Daily Double wagers + automatic steal.
+ * PR 5c: up to 2 board rounds (round 2 values doubled) + Final Jackpardy.
  */
 import type {
   JackpardyBoard,
   JackpardyView,
   LiveCell,
   ActiveClue,
+  FinalView,
+  FinalEntry,
+  FinalPhase,
   QuestionType,
 } from "@jackpardy/shared";
 import type { GameMode } from "./GameMode.js";
@@ -25,69 +29,113 @@ interface InternalCell extends LiveCell {
   answer: string;
 }
 
+/** One board round: its name, columns, and cells (with per-round scaled values). */
+interface Round {
+  boardName: string;
+  columns: string[];
+  cells: InternalCell[];
+}
+
+/** The Final Jackpardy question + live per-player state. */
+interface FinalState {
+  category: string;
+  prompt: string;
+  answer: string;
+  phase: FinalPhase;
+  entries: Map<string, { wager: number | null; answer: string | null; judged: boolean }>;
+}
+
+/** Final question content, picked by the host up front. */
+export interface FinalQuestionInput {
+  category: string;
+  prompt: string;
+  answer: string;
+}
+
 export class JackpardyMode implements GameMode {
   readonly id = "jackpardy" as const;
 
-  private readonly boardName: string;
-  private readonly columns: string[];
-  private readonly cells: InternalCell[];
-  private phase: "board" | "clue" | "final" = "board";
+  private readonly rounds: Round[];
+  private currentRound = 0;
+  // "board" | "clue": within a board round. "roundComplete": board done, awaiting
+  // advance. "final": Final Jackpardy.
+  private phase: "board" | "clue" | "roundComplete" | "final" = "board";
   private activeSlotId: string | null = null;
 
-  // Daily Double sub-flow: the wager (host-entered) and the player it's for. A DD clue
-  // must have both set before it can be judged; there is no buzzing for a DD.
   private ddWager: number | null = null;
   private ddPlayerId: string | null = null;
 
-  constructor(board: JackpardyBoard) {
-    this.boardName = board.name;
-    // Distinct column headings in column order.
-    const colByIndex = new Map<number, string>();
-    for (const s of board.slots) {
-      if (!colByIndex.has(s.column)) colByIndex.set(s.column, s.columnLabel);
-    }
-    this.columns = [...colByIndex.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([, label]) => label);
+  private readonly finalQuestion: FinalQuestionInput | null;
+  private final: FinalState | null = null;
 
-    this.cells = board.slots.map((s) => ({
-      slotId: s.id,
-      column: s.column,
-      row: s.row,
-      columnLabel: s.columnLabel,
-      value: s.value,
-      isDailyDouble: s.isDailyDouble,
-      used: false,
-      type: s.question.type,
-      prompt: s.question.prompt,
-      mediaUrl: s.question.mediaUrl,
-      answer: s.question.answer,
-    }));
+  /**
+   * @param boards  1 or 2 boards (rounds), in play order.
+   * @param finalQuestion optional Final Jackpardy question.
+   * Round N values are scaled by 2^(N-1): round 1 as authored, round 2 doubled.
+   */
+  constructor(boards: JackpardyBoard[], finalQuestion?: FinalQuestionInput) {
+    this.rounds = boards.map((board, roundIdx) => {
+      const multiplier = Math.pow(2, roundIdx); // round 1 = x1, round 2 = x2
+      const colByIndex = new Map<number, string>();
+      for (const s of board.slots) {
+        if (!colByIndex.has(s.column)) colByIndex.set(s.column, s.columnLabel);
+      }
+      const columns = [...colByIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l);
+      const cells: InternalCell[] = board.slots.map((s) => ({
+        slotId: s.id,
+        column: s.column,
+        row: s.row,
+        columnLabel: s.columnLabel,
+        value: s.value * multiplier,
+        isDailyDouble: s.isDailyDouble,
+        used: false,
+        type: s.question.type,
+        prompt: s.question.prompt,
+        mediaUrl: s.question.mediaUrl,
+        answer: s.question.answer,
+      }));
+      return { boardName: board.name, columns, cells };
+    });
+    this.finalQuestion = finalQuestion ?? null;
   }
 
   // ---- Queries ----
 
-  /** The value of the active clue, or null if none is revealed. */
-  activeClueValue(): number | null {
-    const cell = this.activeCell();
-    return cell ? cell.value : null;
-  }
-
-  activePlayerTargetable(): boolean {
-    return this.phase === "clue" && this.activeSlotId !== null;
+  private round(): Round {
+    return this.rounds[this.currentRound];
   }
 
   private activeCell(): InternalCell | null {
     if (!this.activeSlotId) return null;
-    return this.cells.find((c) => c.slotId === this.activeSlotId) ?? null;
+    return this.round().cells.find((c) => c.slotId === this.activeSlotId) ?? null;
   }
 
-  // ---- Transitions ----
+  private allCellsUsed(): boolean {
+    return this.round().cells.every((c) => c.used);
+  }
 
-  /** Reveal a clue by slot id. Fails if used/unknown or not in board phase. */
+  private hasNextRound(): boolean {
+    return this.currentRound < this.rounds.length - 1;
+  }
+
+  /** True if the Final round is available (configured + on the last board round done). */
+  canStartFinal(): boolean {
+    return this.finalQuestion !== null && !this.hasNextRound() && this.phase === "roundComplete";
+  }
+
+  isActiveDailyDouble(): boolean {
+    return this.activeCell()?.isDailyDouble ?? false;
+  }
+
+  dailyDoubleState(): { playerId: string | null; wager: number | null } {
+    return { playerId: this.ddPlayerId, wager: this.ddWager };
+  }
+
+  // ---- Board transitions ----
+
   selectClue(slotId: string): { ok: boolean; message?: string; isDailyDouble?: boolean } {
     if (this.phase !== "board") return { ok: false, message: "Finish the current clue first" };
-    const cell = this.cells.find((c) => c.slotId === slotId);
+    const cell = this.round().cells.find((c) => c.slotId === slotId);
     if (!cell) return { ok: false, message: "Unknown clue" };
     if (cell.used) return { ok: false, message: "That clue is already used" };
     this.activeSlotId = slotId;
@@ -97,15 +145,6 @@ export class JackpardyMode implements GameMode {
     return { ok: true, isDailyDouble: cell.isDailyDouble };
   }
 
-  /** True if the active clue is a Daily Double. */
-  isActiveDailyDouble(): boolean {
-    return this.activeCell()?.isDailyDouble ?? false;
-  }
-
-  /**
-   * Set the Daily Double wager + which player it's for (host-entered, any amount).
-   * Required before a DD clue can be judged.
-   */
   setDailyDoubleWager(playerId: string, wager: number): { ok: boolean; message?: string } {
     const cell = this.activeCell();
     if (!cell) return { ok: false, message: "No active clue" };
@@ -115,33 +154,13 @@ export class JackpardyMode implements GameMode {
     return { ok: true };
   }
 
-  /** The DD player + wager, if set (for the view / handler checks). */
-  dailyDoubleState(): { playerId: string | null; wager: number | null } {
-    return { playerId: this.ddPlayerId, wager: this.ddWager };
-  }
-
-  /** Dismiss the active clue without marking it used (host changed their mind). */
   closeClue(): void {
     this.activeSlotId = null;
-    this.phase = "board";
+    this.phase = this.allCellsUsed() ? "roundComplete" : "board";
     this.ddWager = null;
     this.ddPlayerId = null;
   }
 
-  /**
-   * Judge the active clue for a player.
-   *
-   * Returns { ok, delta, resolved }:
-   *  - delta:   signed score change to apply to the player.
-   *  - resolved: true if the clue is now finished (marked used, back to board);
-   *              false if it stays open for a STEAL (wrong answer on a normal clue).
-   *
-   * Rules:
-   *  - Daily Double: magnitude is the wager; always resolves (no steal). customAmount ignored.
-   *  - Normal clue: magnitude is customAmount ?? value.
-   *      correct -> resolve. wrong -> DO NOT resolve; the clue stays open so the host can
-   *      re-open the buzzer for a steal (the session handles the lockout + re-arm).
-   */
   judgeActive(
     correct: boolean,
     customAmount?: number
@@ -149,34 +168,108 @@ export class JackpardyMode implements GameMode {
     const cell = this.activeCell();
     if (!cell) return { ok: false, delta: 0, resolved: false, message: "No active clue" };
 
+    const finishClue = () => {
+      cell.used = true;
+      this.activeSlotId = null;
+      this.ddWager = null;
+      this.ddPlayerId = null;
+      // If that was the last clue of the round, go to the interstitial.
+      this.phase = this.allCellsUsed() ? "roundComplete" : "board";
+    };
+
     if (cell.isDailyDouble) {
       if (this.ddWager === null) {
         return { ok: false, delta: 0, resolved: false, message: "Enter the Daily Double wager first" };
       }
       const delta = correct ? this.ddWager : -this.ddWager;
-      cell.used = true;
-      this.activeSlotId = null;
-      this.phase = "board";
-      this.ddWager = null;
-      this.ddPlayerId = null;
+      finishClue();
       return { ok: true, delta, resolved: true };
     }
 
     const magnitude = customAmount ?? cell.value;
     if (correct) {
-      cell.used = true;
-      this.activeSlotId = null;
-      this.phase = "board";
+      finishClue();
       return { ok: true, delta: magnitude, resolved: true };
     }
-    // Wrong on a normal clue: apply the penalty but keep the clue open for a steal.
+    // Wrong on a normal clue: penalty, but keep the clue open for a steal.
     return { ok: true, delta: -magnitude, resolved: false };
+  }
+
+  // ---- Round progression ----
+
+  /** Advance to the next board round. Returns false if there isn't one. */
+  nextRound(): { ok: boolean; message?: string } {
+    if (this.phase !== "roundComplete") return { ok: false, message: "Round is not complete yet" };
+    if (!this.hasNextRound()) return { ok: false, message: "No further board rounds" };
+    this.currentRound += 1;
+    this.phase = "board";
+    this.activeSlotId = null;
+    return { ok: true };
+  }
+
+  // ---- Final Jackpardy ----
+
+  /** Begin Final Jackpardy for the given (eligible) player ids. */
+  startFinal(playerIds: string[]): { ok: boolean; message?: string } {
+    if (!this.finalQuestion) return { ok: false, message: "No Final Jackpardy question configured" };
+    if (this.hasNextRound()) return { ok: false, message: "Finish all board rounds first" };
+    this.final = {
+      category: this.finalQuestion.category,
+      prompt: this.finalQuestion.prompt,
+      answer: this.finalQuestion.answer,
+      phase: "wager",
+      entries: new Map(playerIds.map((id) => [id, { wager: null, answer: null, judged: false }])),
+    };
+    this.phase = "final";
+    return { ok: true };
+  }
+
+  setFinalWager(playerId: string, wager: number): { ok: boolean; message?: string } {
+    if (!this.final || this.final.phase !== "wager") {
+      return { ok: false, message: "Wagering is closed" };
+    }
+    const entry = this.final.entries.get(playerId);
+    if (!entry) return { ok: false, message: "You are not in the Final round" };
+    entry.wager = wager;
+    return { ok: true };
+  }
+
+  setFinalAnswer(playerId: string, answer: string): { ok: boolean; message?: string } {
+    if (!this.final || this.final.phase !== "clue") {
+      return { ok: false, message: "Answers are closed" };
+    }
+    const entry = this.final.entries.get(playerId);
+    if (!entry) return { ok: false, message: "You are not in the Final round" };
+    entry.answer = answer;
+    return { ok: true };
+  }
+
+  /** Advance the Final sub-phase: wager -> clue -> reveal. */
+  finalAdvance(): { ok: boolean; message?: string } {
+    if (!this.final) return { ok: false, message: "Final has not started" };
+    if (this.final.phase === "wager") this.final.phase = "clue";
+    else if (this.final.phase === "clue") this.final.phase = "reveal";
+    else return { ok: false, message: "Final is already at the reveal step" };
+    return { ok: true };
+  }
+
+  /** Judge one player's Final answer. Returns the signed delta (±their wager). */
+  judgeFinal(playerId: string, correct: boolean): { ok: boolean; delta: number; message?: string } {
+    if (!this.final || this.final.phase !== "reveal") {
+      return { ok: false, delta: 0, message: "Not at the Final reveal step" };
+    }
+    const entry = this.final.entries.get(playerId);
+    if (!entry) return { ok: false, delta: 0, message: "Player not in the Final round" };
+    const wager = entry.wager ?? 0;
+    entry.judged = true;
+    return { ok: true, delta: correct ? wager : -wager };
   }
 
   // ---- View ----
 
   view({ isHost }: { isHost: boolean }): JackpardyView {
-    const cells: LiveCell[] = this.cells.map((c) => ({
+    const round = this.round();
+    const cells: LiveCell[] = round.cells.map((c) => ({
       slotId: c.slotId,
       column: c.column,
       row: c.row,
@@ -189,33 +282,53 @@ export class JackpardyMode implements GameMode {
     let activeClue: ActiveClue | null = null;
     const cell = this.activeCell();
     if (cell) {
+      const hideForDd = cell.isDailyDouble && this.ddWager === null && !isHost;
       activeClue = {
         slotId: cell.slotId,
         columnLabel: cell.columnLabel,
         value: cell.value,
         isDailyDouble: cell.isDailyDouble,
         type: cell.type,
-        // For a Daily Double, hide the clue prompt/media from players + board until the
-        // wager has been set (classic DD: the wager is locked in before the clue is read).
-        // The host always sees it.
-        prompt:
-          cell.isDailyDouble && this.ddWager === null && !isHost ? "" : cell.prompt,
-        mediaUrl:
-          cell.isDailyDouble && this.ddWager === null && !isHost ? undefined : cell.mediaUrl,
-        // The answer is HOST-ONLY. Never include it for players/board.
-        answer: isHost ? cell.answer : undefined,
+        prompt: hideForDd ? "" : cell.prompt,
+        mediaUrl: hideForDd ? undefined : cell.mediaUrl,
+        answer: isHost ? cell.answer : undefined, // host-only
         ddWager: cell.isDailyDouble ? this.ddWager : undefined,
         ddPlayerId: cell.isDailyDouble ? this.ddPlayerId : undefined,
       };
     }
 
+    let final: FinalView | null = null;
+    if (this.final) {
+      const entries: FinalEntry[] = [...this.final.entries.entries()].map(([playerId, e]) => ({
+        playerId,
+        // Wagers/answers are visible to the host always; to players only their own is
+        // relevant, but we expose them room-wide only from the reveal step to avoid
+        // leaking answers mid-round.
+        wager: isHost || this.final!.phase === "reveal" ? e.wager : null,
+        answer: isHost || this.final!.phase === "reveal" ? e.answer : null,
+        judged: e.judged,
+      }));
+      final = {
+        phase: this.final.phase,
+        category: this.final.category,
+        // The clue prompt appears from the "clue" sub-phase on; hidden during "wager".
+        prompt: this.final.phase === "wager" ? "" : this.final.prompt,
+        answer: isHost ? this.final.answer : undefined, // host-only
+        entries,
+      };
+    }
+
     return {
       mode: "jackpardy",
-      boardName: this.boardName,
-      columns: this.columns,
+      boardName: round.boardName,
+      columns: round.columns,
       cells,
       activeClue,
       phase: this.phase,
+      round: this.currentRound + 1,
+      totalRounds: this.rounds.length,
+      hasNextRound: this.hasNextRound(),
+      final,
     };
   }
 }

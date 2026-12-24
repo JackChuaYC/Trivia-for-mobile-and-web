@@ -175,6 +175,39 @@ export interface ClientToServerEvents {
     ack: (res: Ack) => void
   ) => void;
 
+  // ---- Jackpardy rounds + Final (Phase 5c) ----
+
+  /**
+   * Host configures and starts the game with up to 2 board rounds (chosen up front)
+   * and an optional Final Jackpardy question. Round 2 values are auto-doubled server-side.
+   * Replaces host:loadBoard for the multi-round flow.
+   */
+  "host:startRounds": (
+    payload: { hostToken: string; boardIds: string[]; finalQuestionId?: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host advances from a completed board round to the next round. */
+  "host:nextRound": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host begins Final Jackpardy (after the last board round). */
+  "host:startFinal": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host advances the Final sub-phase: wager -> clue -> reveal. */
+  "host:finalAdvance": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host judges one player's Final answer, applying +/-their wager. */
+  "host:finalJudge": (
+    payload: { hostToken: string; playerId: string; correct: boolean },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Player submits their Final Jackpardy wager (during the "wager" sub-phase). */
+  "player:finalWager": (payload: { wager: number }, ack: (res: Ack) => void) => void;
+
+  /** Player submits their typed Final answer (during the "clue" sub-phase). */
+  "player:finalAnswer": (payload: { answer: string }, ack: (res: Ack) => void) => void;
+
   /**
    * Host judges the active clue for a player.
    * - correct=true  -> +amount to the player; clue marked used; back to board.
