@@ -61,6 +61,14 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardId]);
 
+  // dnd-kit sensors. MUST be declared before any early return so hooks run in a
+  // stable order every render (Rules of Hooks). Pointer for mouse/trackpad (3px
+  // threshold so clicks still fire); Touch with a 2s long-press for phones.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 3 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 2000, tolerance: 8 } })
+  );
+
   if (!board) {
     return (
       <div className="stack">
@@ -168,13 +176,6 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
       setError(err instanceof ApiError ? err.message : "Failed to reorder");
     }
   }
-
-  // dnd-kit sensors: Pointer for mouse/trackpad (3px threshold so clicks still fire),
-  // Touch with a 2s long-press before a drag starts (as requested for phones).
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 3 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 2000, tolerance: 8 } })
-  );
 
   const activeDragSlot = dragId ? board.slots.find((s) => s.id === dragId) ?? null : null;
 
