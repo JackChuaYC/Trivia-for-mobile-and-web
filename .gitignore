@@ -16,6 +16,10 @@ build/
 *.db-journal
 prisma/dev.db*
 
+# Uploaded question media (not source; lives on the server's disk)
+server/uploads/
+uploads/
+
 # Logs
 *.log
 npm-debug.log*

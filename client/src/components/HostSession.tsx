@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import type { Player, Team, BuzzerState } from "@jackpardy/shared";
+import type { Player, Team } from "@jackpardy/shared";
 import { getToken } from "../api.js";
 import { useSession } from "../useSession.js";
+import { HostGame } from "./HostGame.js";
+import { Scoreboard } from "./Scoreboard.js";
 
 // The active room code is persisted so a host refresh can rebind to the live session
 // (same idea as the player's reconnect token, but for the host).
@@ -112,6 +114,13 @@ export function HostSession() {
   return (
     <div className="stack">
       {error && <div className="error">{error}</div>}
+
+      {/* Step 1 (pre-start): configure the boards/Final — shown FIRST, above the
+          room code + players, since it's the host's first action. */}
+      {!started && snap && (
+        <HostGameSetup session={s} game={snap.game} hostToken={hostToken} />
+      )}
+
       <div className="grid-2">
         {/* Join info */}
         <div className="card stack">
@@ -131,9 +140,21 @@ export function HostSession() {
             code. Players must be on the same network.
           </p>
           <div className="row-wrap">
-            {!started && <button className="btn" onClick={startGame}>Start game</button>}
+            {!started && (
+              <button
+                className="btn"
+                onClick={startGame}
+                disabled={!snap?.game}
+                title={snap?.game ? "" : "Configure the boards below first"}
+              >
+                Start game
+              </button>
+            )}
             <button className="btn danger" onClick={endSession}>End session</button>
           </div>
+          {!started && !snap?.game && (
+            <p className="muted" style={{ fontSize: "0.8rem" }}>Configure the boards below, then Start game.</p>
+          )}
         </div>
 
         {/* Roster + controls */}
@@ -155,83 +176,80 @@ export function HostSession() {
         </div>
       </div>
 
-      {/* Buzzer control panel (host-only). Only the host arms/resets and sees order. */}
-      {started && snap && (
-        <BuzzerControls
+      {/* Game over: the final scoreboard with a player/team toggle. */}
+      {started && snap && snap.gameOver && (
+        <HostScoreboard session={s} snap={snap} hostToken={hostToken} />
+      )}
+
+      {/* Live gameplay (host-only): grid -> clue + judging, rounds, Final. */}
+      {started && snap && !snap.gameOver && (
+        <HostGame
+          session={s}
+          game={snap.game}
           buzzer={snap.buzzer}
           players={snap.players}
-          onArm={() => s.armBuzzer(hostToken)}
-          onReset={() => s.resetBuzzer(hostToken)}
-          onReopen={() => s.reopenBuzzer(hostToken)}
         />
       )}
     </div>
   );
 }
 
-function BuzzerControls({
-  buzzer,
-  players,
-  onArm,
-  onReset,
-  onReopen,
+/** Pre-start: shows RoundsSetup until configured, then a 'ready' summary. */
+function HostGameSetup({
+  session,
+  game,
+  hostToken,
 }: {
-  buzzer: BuzzerState;
-  players: Player[];
-  onArm: () => void;
-  onReset: () => void;
-  onReopen: () => void;
+  session: ReturnType<typeof useSession>;
+  game: import("@jackpardy/shared").JackpardyView | null;
+  hostToken: string;
 }) {
-  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "—";
-  const winner = buzzer.winnerId ? nameOf(buzzer.winnerId) : null;
-
+  if (!game) {
+    return <HostGame session={session} game={null} buzzer={{ phase: "idle", winnerId: null, order: [], lockedOut: [] }} players={[]} />;
+  }
   return (
     <div className="card stack">
       <div className="row">
-        <h2 style={{ margin: 0 }}>Buzzer</h2>
+        <h2 style={{ margin: 0 }}>Game ready</h2>
+        <span className="pill">{game.totalRounds} round{game.totalRounds > 1 ? "s" : ""}</span>
+        {game.final && <span className="pill">+ Final</span>}
+      </div>
+      <p className="muted">Round 1: <strong>{game.boardName}</strong>. Press “Start game” above when players are in.</p>
+    </div>
+  );
+}
+
+/** Game-over scoreboard for the host, with a player/team toggle mirrored on the board. */
+function HostScoreboard({
+  session,
+  snap,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  snap: import("@jackpardy/shared").SessionSnapshot;
+  hostToken: string;
+}) {
+  return (
+    <div className="card stack">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Final scores</h2>
         <div className="spacer" />
-        <span className="pill">{buzzer.phase}</span>
-      </div>
-
-      <div className="row-wrap">
-        <button className="btn" onClick={onArm}>
-          {buzzer.phase === "idle" ? "Arm buzzer" : "Re-arm (new round)"}
-        </button>
-        <button className="btn secondary" onClick={onReset}>Reset to idle</button>
-        {buzzer.phase === "locked" && (
-          <button className="btn secondary" onClick={onReopen}>
-            Wrong — re-open (lock out {winner})
+        <div className="tabs" style={{ marginBottom: 0 }}>
+          <button
+            className={`tab ${snap.scoreboard === "player" ? "active" : ""}`}
+            onClick={() => session.setScoreboard(hostToken, "player")}
+          >
+            Players
           </button>
-        )}
+          <button
+            className={`tab ${snap.scoreboard === "team" ? "active" : ""}`}
+            onClick={() => session.setScoreboard(hostToken, "team")}
+          >
+            Teams
+          </button>
+        </div>
       </div>
-
-      {buzzer.phase === "locked" && winner && (
-        <div className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
-          <span className="pill gold">1st</span>
-          <strong style={{ flex: 1 }}>{winner} buzzed first</strong>
-          <span className="muted" style={{ fontSize: "0.85rem" }}>
-            Award points via the roster, then re-arm or re-open.
-          </span>
-        </div>
-      )}
-
-      {buzzer.order.length > 1 && (
-        <div className="stack">
-          <span className="muted" style={{ fontSize: "0.85rem" }}>Buzz order</span>
-          {buzzer.order.map((id, i) => (
-            <div key={id} className="row">
-              <span className="pill">{i + 1}</span>
-              <span>{nameOf(id)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {buzzer.lockedOut.length > 0 && (
-        <p className="muted" style={{ fontSize: "0.8rem" }}>
-          Locked out this round: {buzzer.lockedOut.map(nameOf).join(", ")}
-        </p>
-      )}
+      <Scoreboard players={snap.players} teams={snap.teams} mode={snap.scoreboard} />
     </div>
   );
 }

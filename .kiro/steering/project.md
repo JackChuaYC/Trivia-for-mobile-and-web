@@ -104,6 +104,33 @@ Based on Dropout's Game Changer "Rulette"/"Rulette 2". Mechanics (for later desi
   options — "Correct (+value)", "Wrong (-value)", and "Correct/Wrong with a custom amount".
   Phase 4 keeps it to buzzer mechanics + the existing manual +/-/set score controls.
 
+## Jackpardy game flow (Phase 5 — locked)
+Built behind a `GameMode` interface attached to `GameSession` (Strategy pattern); the session
+engine stays generic (players/teams/buzzer/scores) while `JackpardyMode` owns game flow.
+- **Host-driven, face-to-face:** the host does ALL clicking based on what contestants say
+  aloud. Players only buzz (and, in Final, type a wager + answer). Host picks every clue;
+  "whose turn" is a light indicator only (no enforced turn navigation for players).
+- **Clue reveal:** host selects a clue from the board → revealed big on `/board` (and the
+  answer shown only to the host) → host arms the buzzer (Phase 4 mechanics).
+- **Judging (value-aware):** host gets Correct (+value), Wrong (-value), or custom amount.
+- **Steal-on-wrong (automatic in Phase 5):** a wrong answer auto-re-opens the buzzer to
+  everyone else (including teammates); the player who missed is locked out.
+- **Daily Double:** host enters the wager (player says it aloud); any amount allowed (no cap);
+  correct/wrong applies ±wager; no buzzer (only that player answers).
+- **Final Jackpardy:** category shown → everyone wagers on their phone → clue revealed →
+  everyone types an answer on their phone → host reveals each player's wager+answer and marks
+  correct/wrong, applying ±wager.
+- **Rounds (PR 5c):** a session plays up to **2 boards (rounds)**, chosen **up front** at game
+  start. Scores carry across rounds. **Round 2 values are auto-doubled** (100–500 → 200–1000).
+  When round 1's clues are all used, the host advances to round 2; after round 2, Final Jackpardy.
+- **Final Jackpardy (PR 5c):** category shown → every (connected) player wagers on their phone
+  (0..their current score; negative-score players can't wager / are excluded) → clue revealed →
+  each player types an answer on their phone → host reveals each player's wager+answer and marks
+  correct/wrong, applying ±wager.
+- **Build order:** PR 5a = GameMode abstraction + board load + clue reveal + value-aware
+  Correct/Wrong/custom scoring. PR 5b = Daily Double + automatic steal. PR 5c = 2 rounds
+  (pick up front, round-2 values doubled) + Final Jackpardy.
+
 ## Jackpardy (mode 1) rules
 - Board of categories × point values.
 - Question types: text, image, audio, video. Answers are verbal (host-judged) except Final.

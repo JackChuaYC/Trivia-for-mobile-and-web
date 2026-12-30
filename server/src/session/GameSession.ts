@@ -17,6 +17,7 @@ import type {
   SessionSnapshot,
   BuzzerPhase,
 } from "@jackpardy/shared";
+import type { GameMode } from "../modes/GameMode.js";
 
 interface InternalPlayer extends Player {
   /** Secret token the client stores to reclaim this seat on reconnect. Never sent to others. */
@@ -30,6 +31,14 @@ export class GameSession {
   started = false;
   /** The host's socket id, so we can target host-only messages. */
   hostSocketId: string | null = null;
+
+  /** The active game mode (Strategy), or null in the lobby / before a board is loaded. */
+  mode: GameMode | null = null;
+
+  /** true once the host ends the game (clients show the final scoreboard). */
+  gameOver = false;
+  /** Which scoreboard the host is showing; mirrored on the board display. */
+  scoreboard: "player" | "team" = "player";
 
   private players = new Map<string, InternalPlayer>();
   private teams = new Map<string, Team>();
@@ -100,6 +109,11 @@ export class GameSession {
     return this.players.delete(playerId);
   }
 
+  /** Ids of all currently-connected players (used e.g. to seed Final Jackpardy). */
+  connectedPlayerIds(): string[] {
+    return [...this.players.values()].filter((p) => p.connected).map((p) => p.id);
+  }
+
   setScore(playerId: string, score: number): boolean {
     const p = this.players.get(playerId);
     if (!p) return false;
@@ -168,6 +182,16 @@ export class GameSession {
   }
 
   /**
+   * Automatic steal: lock out the given player (who just answered wrong) and re-arm the
+   * buzzer for everyone else. Prior lockouts accumulate. Used by the Jackpardy judge flow.
+   */
+  stealReopen(wrongPlayerId: string): void {
+    this.lockedOut.add(wrongPlayerId);
+    this.buzzerPhase = "armed";
+    this.buzzOrder = [];
+  }
+
+  /**
    * Register a player's buzz. The SERVER decides order by arrival; the first eligible
    * buzz of an armed round becomes the winner and locks the buzzer.
    * Returns { accepted, winner } — accepted=false if not allowed (not armed, locked
@@ -222,6 +246,10 @@ export class GameSession {
         order: opts?.isHost ? [...this.buzzOrder] : [],
         lockedOut: [...this.lockedOut],
       },
+      // Mode view is role-aware: the host's includes the active clue's answer.
+      game: this.mode ? this.mode.view({ isHost: opts?.isHost ?? false }) : null,
+      gameOver: this.gameOver,
+      scoreboard: this.scoreboard,
       youId: opts?.forPlayerId,
     };
   }

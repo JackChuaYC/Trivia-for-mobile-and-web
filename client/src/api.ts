@@ -113,4 +113,30 @@ export const api = {
   updateSlot: (id: string, input: Partial<Omit<BoardSlotWithQuestion, "id" | "question">>) =>
     request<BoardSlotWithQuestion>("PUT", `/api/slots/${id}`, input),
   deleteSlot: (id: string) => request("DELETE", `/api/slots/${id}`),
+
+  // ---- Media upload ----
+  /** Upload a local media file; returns the stored URL path + detected type. */
+  async uploadMedia(file: File): Promise<{ url: string; type: string }> {
+    const form = new FormData();
+    form.append("file", file);
+    const headers: Record<string, string> = {};
+    const token = getToken();
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch(`${SERVER_URL}/api/upload`, { method: "POST", headers, body: form });
+    const data = res.headers.get("content-type")?.includes("application/json")
+      ? await res.json()
+      : undefined;
+    if (!res.ok) throw new ApiError(res.status, data?.error ?? "Upload failed");
+    return data;
+  },
 };
+
+/**
+ * Resolve a stored mediaUrl to a loadable src. Uploaded files are stored as a
+ * relative path ("/uploads/..") served by the SERVER, so prefix those with the
+ * server origin. Absolute URLs (http/https, pasted by the host) are returned as-is.
+ */
+export function mediaSrc(mediaUrl: string): string {
+  if (/^https?:\/\//i.test(mediaUrl)) return mediaUrl;
+  return `${SERVER_URL}${mediaUrl.startsWith("/") ? "" : "/"}${mediaUrl}`;
+}
