@@ -22,6 +22,7 @@ import { requireHost } from "./auth.js";
 import { authRouter } from "./routes/auth.js";
 import { libraryRouter } from "./routes/library.js";
 import { boardsRouter } from "./routes/boards.js";
+import { uploadRouter } from "./routes/upload.js";
 import { registerSessionHandlers } from "./session/handlers.js";
 
 const app = express();
@@ -33,9 +34,13 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", mode: "jackpardy" });
 });
 
+// Uploaded question media is served publicly (players + board need to load it).
+app.use("/uploads", express.static(config.uploadDir));
+
 // Auth is public (that's where you get a token). Everything under /api after it
 // that handles the question bank is gated behind requireHost.
 app.use("/api/auth", authRouter);
+app.use("/api", requireHost, uploadRouter);
 app.use("/api", requireHost, libraryRouter);
 app.use("/api", requireHost, boardsRouter);
 

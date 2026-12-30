@@ -21,6 +21,10 @@ export const config = {
   databaseUrl: required("DATABASE_URL"),
   hostPassword: required("HOST_PASSWORD"),
   sessionSecret: required("SESSION_SECRET"),
+  /** Directory where uploaded question media is stored (served at /uploads). */
+  uploadDir: process.env.UPLOAD_DIR ?? "uploads",
+  /** Max upload size in bytes (25 MB). */
+  maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES ?? 25 * 1024 * 1024),
   clientOrigins: (process.env.CLIENT_ORIGIN ?? "http://localhost:5173")
     .split(",")
     .map((o) => o.trim()),
