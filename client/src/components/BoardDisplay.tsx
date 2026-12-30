@@ -287,11 +287,11 @@ function BoardArea({
           {rows.map((row) =>
             game.columns.map((_, col) => {
               const cell = game.cells.find((cc) => cc.column === col && cc.row === row);
-              if (!cell) return <div key={`${col}-${row}`} className="board-cell empty" />;
+              if (!cell) return <div key={`${col}-${row}`} className="board-cell board-cell--display empty" />;
               return (
                 <div
                   key={cell.slotId}
-                  className="board-cell"
+                  className="board-cell board-cell--display"
                   style={cell.used ? { opacity: 0.25 } : undefined}
                 >
                   {!cell.used && <span className="val">{cell.value}</span>}
