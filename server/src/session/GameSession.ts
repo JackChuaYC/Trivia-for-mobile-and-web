@@ -35,6 +35,11 @@ export class GameSession {
   /** The active game mode (Strategy), or null in the lobby / before a board is loaded. */
   mode: GameMode | null = null;
 
+  /** true once the host ends the game (clients show the final scoreboard). */
+  gameOver = false;
+  /** Which scoreboard the host is showing; mirrored on the board display. */
+  scoreboard: "player" | "team" = "player";
+
   private players = new Map<string, InternalPlayer>();
   private teams = new Map<string, Team>();
 
@@ -243,6 +248,8 @@ export class GameSession {
       },
       // Mode view is role-aware: the host's includes the active clue's answer.
       game: this.mode ? this.mode.view({ isHost: opts?.isHost ?? false }) : null,
+      gameOver: this.gameOver,
+      scoreboard: this.scoreboard,
       youId: opts?.forPlayerId,
     };
   }

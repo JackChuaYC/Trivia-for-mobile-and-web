@@ -387,6 +387,27 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
   50% { box-shadow: 0 10px 44px rgba(239, 68, 68, 0.7), inset 0 3px 10px rgba(255,255,255,0.25); }
 }
 
+/* Final scoreboard */
+.scoreboard-row .rank {
+  display: inline-grid;
+  place-items: center;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.scoreboard-row.leader { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold-soft); }
+.scoreboard-row.leader .rank { background: var(--gold-soft); color: var(--gold); }
+.scoreboard-score-big {
+  font-family: var(--font-display);
+  font-weight: 900;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.4rem, 4vw, 2.4rem);
+}
+
 /* Big centered clue value, Jeopardy-style, on the board display. */
 .clue-value {
   font-family: var(--font-display);

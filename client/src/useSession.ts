@@ -166,6 +166,15 @@ export function useSession() {
     (answer: string) => emitAck("player:finalAnswer", { answer }),
     []
   );
+  const endGame = useCallback(
+    (hostToken: string) => emitAck("host:endGame", { hostToken }),
+    []
+  );
+  const setScoreboard = useCallback(
+    (hostToken: string, scoreboard: "player" | "team") =>
+      emitAck("host:setScoreboard", { hostToken, scoreboard }),
+    []
+  );
   const selectClue = useCallback(
     (hostToken: string, slotId: string) => emitAck("host:selectClue", { hostToken, slotId }),
     []
@@ -219,6 +228,8 @@ export function useSession() {
     finalJudge,
     finalWager,
     finalAnswer,
+    endGame,
+    setScoreboard,
     selectClue,
     closeClue,
     setDailyDouble,

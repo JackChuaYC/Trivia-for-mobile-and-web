@@ -157,12 +157,22 @@ function HostRoundComplete({
             Start Round {game.round + 1} (values doubled)
           </button>
         )}
-        {!game.hasNextRound && (
+        {/* Last board done: Final if configured, else end the game. */}
+        {!game.hasNextRound && game.finalConfigured && (
           <button className="btn" onClick={async () => {
             const r = await session.startFinal(hostToken);
             if (!r.ok) setError(r.message);
           }}>
             Start Final Jackpardy
+          </button>
+        )}
+        {!game.hasNextRound && !game.finalConfigured && (
+          <button className="btn" onClick={async () => {
+            if (!confirm("End game and show the final scoreboard?")) return;
+            const r = await session.endGame(hostToken);
+            if (!r.ok) setError(r.message);
+          }}>
+            End game → scoreboard
           </button>
         )}
       </div>
@@ -510,6 +520,16 @@ function HostFinal({
               )}
             </div>
           ))}
+          <button
+            className="btn"
+            onClick={async () => {
+              if (!confirm("End game and show the final scoreboard?")) return;
+              const r = await session.endGame(hostToken);
+              if (!r.ok) setError(r.message);
+            }}
+          >
+            End game → scoreboard
+          </button>
         </div>
       )}
     </div>

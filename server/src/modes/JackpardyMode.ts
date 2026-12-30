@@ -328,6 +328,7 @@ export class JackpardyMode implements GameMode {
       round: this.currentRound + 1,
       totalRounds: this.rounds.length,
       hasNextRound: this.hasNextRound(),
+      finalConfigured: this.finalQuestion !== null,
       final,
     };
   }

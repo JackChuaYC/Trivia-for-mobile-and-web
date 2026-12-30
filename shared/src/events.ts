@@ -43,6 +43,10 @@ export interface SessionSnapshot {
   /** Live game view when a game mode is active (null in the lobby / no mode loaded).
    *  The host's snapshot includes the active clue's answer; others' do not. */
   game: JackpardyView | null;
+  /** true once the host has ended the game — clients show the final scoreboard. */
+  gameOver: boolean;
+  /** Which scoreboard the host is showing; the board display mirrors it. */
+  scoreboard: "player" | "team";
   /** id of the player this snapshot is being sent to, when the recipient is a player. */
   youId?: string;
 }
@@ -207,6 +211,15 @@ export interface ClientToServerEvents {
 
   /** Player submits their typed Final answer (during the "clue" sub-phase). */
   "player:finalAnswer": (payload: { answer: string }, ack: (res: Ack) => void) => void;
+
+  /** Host ends the game → everyone shows the final scoreboard. */
+  "host:endGame": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
+
+  /** Host toggles the scoreboard view (player vs. team); mirrored on the board. */
+  "host:setScoreboard": (
+    payload: { hostToken: string; scoreboard: "player" | "team" },
+    ack: (res: Ack) => void
+  ) => void;
 
   /**
    * Host judges the active clue for a player.

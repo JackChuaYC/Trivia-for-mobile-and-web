@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Player } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
+import { Scoreboard } from "./Scoreboard.js";
 
 /**
  * Read-only big-screen (projector/TV) display. Joins a session as a passive observer
@@ -84,6 +85,22 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
   const winnerName = snap.buzzer.winnerId
     ? snap.players.find((p) => p.id === snap.buzzer.winnerId)?.name ?? null
     : null;
+
+  // Game over: the big-screen final scoreboard, mirroring the host's player/team toggle.
+  if (snap.gameOver) {
+    return (
+      <div className="container stack">
+        <header className="row">
+          <h1 style={{ margin: 0 }}>Final Scores</h1>
+          <div className="spacer" />
+          <span className="pill">{snap.scoreboard === "team" ? "Teams" : "Players"}</span>
+        </header>
+        <div className="card">
+          <Scoreboard players={snap.players} teams={snap.teams} mode={snap.scoreboard} big />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="container stack">

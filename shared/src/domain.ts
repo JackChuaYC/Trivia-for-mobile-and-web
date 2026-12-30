@@ -167,6 +167,8 @@ export interface JackpardyView {
   totalRounds: number;
   /** true when there's a further board round to advance to. */
   hasNextRound: boolean;
+  /** true if a Final Jackpardy question was configured up front. */
+  finalConfigured: boolean;
   /** Final Jackpardy state, present once phase === "final". */
   final: FinalView | null;
 }

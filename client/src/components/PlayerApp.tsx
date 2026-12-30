@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Player, BuzzerState, Ack, FinalView } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
+import { Scoreboard } from "./Scoreboard.js";
 
 const PLAYER_TOKEN_KEY = "jackpardy.playerToken";
 const PLAYER_ROOM_KEY = "jackpardy.playerRoom";
@@ -187,6 +188,22 @@ function Lobby({
     const key = p.teamId;
     if (!byTeam.has(key)) byTeam.set(key, []);
     byTeam.get(key)!.push(p);
+  }
+
+  // Game over: show the final scoreboard on the phone too.
+  if (snap.gameOver) {
+    return (
+      <div className="container stack">
+        <header className="row">
+          <h1 style={{ margin: 0 }}>Final Scores</h1>
+          <div className="spacer" />
+          <span className="pill">{snap.scoreboard === "team" ? "Teams" : "Players"}</span>
+        </header>
+        <div className="card">
+          <Scoreboard players={snap.players} teams={snap.teams} mode={snap.scoreboard} />
+        </div>
+      </div>
+    );
   }
 
   return (

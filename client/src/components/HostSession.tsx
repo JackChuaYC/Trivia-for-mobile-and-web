@@ -4,6 +4,7 @@ import type { Player, Team } from "@jackpardy/shared";
 import { getToken } from "../api.js";
 import { useSession } from "../useSession.js";
 import { HostGame } from "./HostGame.js";
+import { Scoreboard } from "./Scoreboard.js";
 
 // The active room code is persisted so a host refresh can rebind to the live session
 // (same idea as the player's reconnect token, but for the host).
@@ -132,9 +133,21 @@ export function HostSession() {
             code. Players must be on the same network.
           </p>
           <div className="row-wrap">
-            {!started && <button className="btn" onClick={startGame}>Start game</button>}
+            {!started && (
+              <button
+                className="btn"
+                onClick={startGame}
+                disabled={!snap?.game}
+                title={snap?.game ? "" : "Configure the boards below first"}
+              >
+                Start game
+              </button>
+            )}
             <button className="btn danger" onClick={endSession}>End session</button>
           </div>
+          {!started && !snap?.game && (
+            <p className="muted" style={{ fontSize: "0.8rem" }}>Configure the boards below, then Start game.</p>
+          )}
         </div>
 
         {/* Roster + controls */}
@@ -156,9 +169,18 @@ export function HostSession() {
         </div>
       </div>
 
-      {/* Jackpardy game panel (host-only): board picker -> grid -> clue + judging.
-          Includes buzzer arming within the clue view. */}
-      {started && snap && (
+      {/* Pre-start: configure the boards/Final up front, or show the ready summary. */}
+      {!started && snap && (
+        <HostGameSetup session={s} game={snap.game} hostToken={hostToken} />
+      )}
+
+      {/* Game over: the final scoreboard with a player/team toggle. */}
+      {started && snap && snap.gameOver && (
+        <HostScoreboard session={s} snap={snap} hostToken={hostToken} />
+      )}
+
+      {/* Live gameplay (host-only): grid -> clue + judging, rounds, Final. */}
+      {started && snap && !snap.gameOver && (
         <HostGame
           session={s}
           game={snap.game}
@@ -166,6 +188,66 @@ export function HostSession() {
           players={snap.players}
         />
       )}
+    </div>
+  );
+}
+
+/** Pre-start: shows RoundsSetup until configured, then a 'ready' summary. */
+function HostGameSetup({
+  session,
+  game,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: import("@jackpardy/shared").JackpardyView | null;
+  hostToken: string;
+}) {
+  if (!game) {
+    return <HostGame session={session} game={null} buzzer={{ phase: "idle", winnerId: null, order: [], lockedOut: [] }} players={[]} />;
+  }
+  return (
+    <div className="card stack">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Game ready</h2>
+        <span className="pill">{game.totalRounds} round{game.totalRounds > 1 ? "s" : ""}</span>
+        {game.final && <span className="pill">+ Final</span>}
+      </div>
+      <p className="muted">Round 1: <strong>{game.boardName}</strong>. Press “Start game” above when players are in.</p>
+    </div>
+  );
+}
+
+/** Game-over scoreboard for the host, with a player/team toggle mirrored on the board. */
+function HostScoreboard({
+  session,
+  snap,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  snap: import("@jackpardy/shared").SessionSnapshot;
+  hostToken: string;
+}) {
+  return (
+    <div className="card stack">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Final scores</h2>
+        <div className="spacer" />
+        <div className="tabs" style={{ marginBottom: 0 }}>
+          <button
+            className={`tab ${snap.scoreboard === "player" ? "active" : ""}`}
+            onClick={() => session.setScoreboard(hostToken, "player")}
+          >
+            Players
+          </button>
+          <button
+            className={`tab ${snap.scoreboard === "team" ? "active" : ""}`}
+            onClick={() => session.setScoreboard(hostToken, "team")}
+          >
+            Teams
+          </button>
+        </div>
+      </div>
+      <Scoreboard players={snap.players} teams={snap.teams} mode={snap.scoreboard} />
     </div>
   );
 }

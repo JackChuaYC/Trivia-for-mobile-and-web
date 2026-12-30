@@ -384,6 +384,25 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     broadcast(io, session);
   });
 
+  // ---- Host: end the game (show final scoreboard) ----
+  socket.on("host:endGame", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    session.gameOver = true;
+    session.resetBuzzer();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- Host: toggle the scoreboard view (player/team) ----
+  socket.on("host:setScoreboard", ({ hostToken, scoreboard }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    session.scoreboard = scoreboard === "team" ? "team" : "player";
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
   // ---- Jackpardy: host selects (reveals) a clue ----
   socket.on("host:selectClue", ({ hostToken, slotId }, ack) => {
     const session = requireHostSession(socket, hostToken, ack);
