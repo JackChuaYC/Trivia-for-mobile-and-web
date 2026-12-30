@@ -374,18 +374,12 @@ function HostClue({
         <span style={{ color: "var(--gold)" }}>Answer: {clue.answer}</span>
       </div>
 
-      <div className="stack" style={{ alignItems: "center", gap: 8 }}>
-        <button
-          type="button"
-          className={`host-arm ${buzzer.phase === "armed" ? "live" : ""}`}
-          onClick={arm}
-        >
-          {buzzer.phase === "idle" ? "ARM" : "RE-ARM"}
+      <div className="row-wrap">
+        <button className="btn" onClick={arm}>
+          {buzzer.phase === "idle" ? "Arm buzzer" : "Re-arm"}
         </button>
-        <div className="row-wrap" style={{ justifyContent: "center" }}>
-          <span className="pill">{buzzer.phase}</span>
-          {winner && <span className="pill gold">{winner.name} buzzed first</span>}
-        </div>
+        <span className="pill">{buzzer.phase}</span>
+        {winner && <span className="pill gold">{winner.name} buzzed first</span>}
         {buzzer.lockedOut.length > 0 && (
           <span className="muted" style={{ fontSize: "0.8rem" }}>
             Locked out: {buzzer.lockedOut.map((id) => players.find((p) => p.id === id)?.name ?? "—").join(", ")}

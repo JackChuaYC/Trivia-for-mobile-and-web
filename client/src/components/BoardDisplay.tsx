@@ -88,6 +88,7 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
     : null;
 
   // Game over: the big-screen final scoreboard, mirroring the host's player/team toggle.
+  // Stays up until the host ends the SESSION (ending the game doesn't close the session).
   if (snap.gameOver) {
     return (
       <div className="container stack">
@@ -98,6 +99,37 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
         </header>
         <div className="card">
           <Scoreboard players={snap.players} teams={snap.teams} mode={snap.scoreboard} big />
+        </div>
+      </div>
+    );
+  }
+
+  // Pre-start lobby: show the room code + players who've joined. The board grid only
+  // appears once the host starts the game.
+  if (!snap.started) {
+    return (
+      <div className="container stack">
+        <header className="row">
+          <h1 style={{ margin: 0 }}>Jackpardy</h1>
+          <div className="spacer" />
+          <span className="room-code-display">{snap.roomCode}</span>
+        </header>
+        <div className="card" style={{ textAlign: "center" }}>
+          <h2 style={{ color: "var(--gold)" }}>Waiting for the host to start…</h2>
+          <p className="muted">
+            Join at <strong>{window.location.host}</strong> with code <strong>{snap.roomCode}</strong>
+          </p>
+        </div>
+        <div className="card stack">
+          <h2>Players ({snap.players.length})</h2>
+          {snap.players.length === 0 && <p className="muted">No one has joined yet.</p>}
+          {snap.players.map((p) => (
+            <div key={p.id} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+              <span className={`status-dot ${p.connected ? "on" : "off"}`} />
+              <span style={{ flex: 1 }}>{p.name}</span>
+              {p.teamId && <span className="pill">{snap.teams.find((t) => t.id === p.teamId)?.name ?? "Team"}</span>}
+            </div>
+          ))}
         </div>
       </div>
     );

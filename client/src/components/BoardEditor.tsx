@@ -247,7 +247,12 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
           value={columnLabelInput}
           onChange={(e) => setColumnLabelInput(e.target.value)}
         />
-        <button className="btn" type="submit" disabled={!columnLabelInput.trim()}>
+        <button
+          className="btn"
+          type="submit"
+          disabled={!columnLabelInput.trim()}
+          style={{ whiteSpace: "nowrap", minWidth: 130 }}
+        >
           Add column
         </button>
       </form>
@@ -536,7 +541,7 @@ function BulkQuestionPicker({
             disabled={selected.length === 0}
             onClick={() => onConfirm(selected)}
           >
-            Add {selected.length} to column
+            Confirm board
           </button>
         </div>
       </div>

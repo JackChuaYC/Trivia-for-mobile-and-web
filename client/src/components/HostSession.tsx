@@ -114,6 +114,13 @@ export function HostSession() {
   return (
     <div className="stack">
       {error && <div className="error">{error}</div>}
+
+      {/* Step 1 (pre-start): configure the boards/Final — shown FIRST, above the
+          room code + players, since it's the host's first action. */}
+      {!started && snap && (
+        <HostGameSetup session={s} game={snap.game} hostToken={hostToken} />
+      )}
+
       <div className="grid-2">
         {/* Join info */}
         <div className="card stack">
@@ -168,11 +175,6 @@ export function HostSession() {
           />
         </div>
       </div>
-
-      {/* Pre-start: configure the boards/Final up front, or show the ready summary. */}
-      {!started && snap && (
-        <HostGameSetup session={s} game={snap.game} hostToken={hostToken} />
-      )}
 
       {/* Game over: the final scoreboard with a player/team toggle. */}
       {started && snap && snap.gameOver && (
