@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Player } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
+import { mediaSrc } from "../api.js";
 import { Scoreboard } from "./Scoreboard.js";
 
 /**
@@ -220,11 +221,11 @@ function BoardArea({
         {/* Big centered point value, Jeopardy-style */}
         <div className="clue-value">{c.value}</div>
         {c.mediaUrl && c.type === "image" && (
-          <img src={c.mediaUrl} alt="" style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
+          <img src={mediaSrc(c.mediaUrl)} alt="" style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
         )}
-        {c.mediaUrl && c.type === "audio" && <audio src={c.mediaUrl} controls />}
+        {c.mediaUrl && c.type === "audio" && <audio src={mediaSrc(c.mediaUrl)} controls />}
         {c.mediaUrl && c.type === "video" && (
-          <video src={c.mediaUrl} controls style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
+          <video src={mediaSrc(c.mediaUrl)} controls style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
         )}
         {c.isDailyDouble && !c.prompt ? (
           <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 6vw, 3.4rem)", margin: 0, color: "var(--gold)" }}>

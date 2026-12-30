@@ -120,6 +120,7 @@ function QuestionEditor({
   const [answer, setAnswer] = useState("");
   const [mediaUrl, setMediaUrl] = useState("");
   const [defaultValue, setDefaultValue] = useState(100);
+  const [uploading, setUploading] = useState(false);
 
   async function addQuestion(e: React.FormEvent) {
     e.preventDefault();
@@ -175,13 +176,36 @@ function QuestionEditor({
           </div>
         </div>
         {type !== "text" && (
-          <div>
-            <label>Media URL ({type})</label>
+          <div className="stack" style={{ gap: 6 }}>
+            <label>Media ({type}) — upload a file or paste a URL</label>
             <input
-              placeholder="https://…"
+              type="file"
+              accept={`${type}/*`}
+              disabled={uploading}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setUploading(true);
+                try {
+                  const res = await api.uploadMedia(file);
+                  setMediaUrl(res.url);
+                } catch (err) {
+                  onError(err instanceof ApiError ? err.message : "Upload failed");
+                } finally {
+                  setUploading(false);
+                  e.target.value = ""; // allow re-selecting the same file
+                }
+              }}
+            />
+            <input
+              placeholder="https://…  (or an uploaded path appears here)"
               value={mediaUrl}
               onChange={(e) => setMediaUrl(e.target.value)}
             />
+            {uploading && <span className="muted" style={{ fontSize: "0.8rem" }}>Uploading…</span>}
+            {mediaUrl && !uploading && (
+              <span className="muted" style={{ fontSize: "0.8rem" }}>Media set ✓</span>
+            )}
           </div>
         )}
         <div>

@@ -169,6 +169,17 @@ GameSession ── mode: GameMode ──▶ JackpardyMode (board cells, active c
 - Board display shows a round indicator, round-complete interstitial, and the Final
   (category → clue → reveal with everyone's answers).
 
+## Media uploads
+
+Questions can use media via a pasted URL or an uploaded local file.
+- `POST /api/upload` (host-only, multer): accepts image/audio/video, 25 MB cap, stores on
+  the server's disk (`config.uploadDir`, default `uploads/`) with a random filename; returns
+  `{ url: "/uploads/<file>", type }`. The path is saved as the question's `mediaUrl`.
+- Uploaded files are served publicly at `/uploads` (players + board load them).
+- Client `mediaSrc(mediaUrl)` resolves display src: absolute URLs as-is; relative `/uploads/..`
+  paths are prefixed with the server origin (since media is served by the server, not the client).
+- Local-disk storage suits the LAN/offline use case; no external storage service.
+
 ## Security note
 
 The `answer` field is only returned by host-authenticated routes. Players (added in
