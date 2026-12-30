@@ -45,6 +45,8 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
   const [pendingLabel, setPendingLabel] = useState<string | null>(null);
   // Index of the slot currently being dragged (desktop drag-and-drop reorder).
   const [dragId, setDragId] = useState<string | null>(null);
+  // The column-heading input (replaces the old window.prompt).
+  const [columnLabelInput, setColumnLabelInput] = useState("");
 
   async function reload() {
     try {
@@ -85,10 +87,11 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
     board.slots.find((s) => s.column === column && s.row === row) ?? null;
 
   function addColumn() {
-    const label = window.prompt("Column heading (e.g. a category name)?")?.trim();
-    if (!label) return;
+    const label = columnLabelInput.trim();
+    if (!label) { setError("Enter a column heading first"); return; }
     const newColumn = columns.length;
     setPendingLabel(label);
+    setColumnLabelInput("");
     // Open the picker in BULK mode: pick up to 5 at once to fill 100..500.
     setBulkColumn(newColumn);
   }
@@ -232,12 +235,25 @@ export function BoardEditor({ boardId, onBack }: { boardId: string; onBack: () =
       <div className="row">
         <button className="btn secondary" onClick={onBack}>← Back</button>
         <h2 style={{ margin: 0 }}>{board.name}</h2>
-        <div className="spacer" />
-        <button className="btn" onClick={addColumn}>+ Add column</button>
       </div>
 
+      {/* Add a column: type a heading, then Add column (coherent with other inputs). */}
+      <form
+        className="row"
+        onSubmit={(e) => { e.preventDefault(); addColumn(); }}
+      >
+        <input
+          placeholder="New column heading (e.g. Movies)"
+          value={columnLabelInput}
+          onChange={(e) => setColumnLabelInput(e.target.value)}
+        />
+        <button className="btn" type="submit" disabled={!columnLabelInput.trim()}>
+          Add column
+        </button>
+      </form>
+
       <p className="muted">
-        <strong>+ Add column</strong> lets you pick up to 5 questions at once (1st → 100,
+        After <strong>Add column</strong>, pick up to 5 questions at once (1st → 100,
         up to 5th → 500). Click an empty cell to add one question. <strong>Drag</strong> a
         card to reorder it within its column (on a phone, press and hold ~2s, then drag).
         <strong> ☆ DD</strong> marks a single Daily Double; <strong>✕</strong> removes.

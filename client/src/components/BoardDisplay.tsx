@@ -197,10 +197,11 @@ function BoardArea({
     return (
       <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
         <div className="row-wrap" style={{ justifyContent: "center" }}>
-          <span className="pill gold">{c.value}</span>
           <strong>{c.columnLabel}</strong>
           {c.isDailyDouble && <span className="pill dd">Daily Double</span>}
         </div>
+        {/* Big centered point value, Jeopardy-style */}
+        <div className="clue-value">{c.value}</div>
         {c.mediaUrl && c.type === "image" && (
           <img src={c.mediaUrl} alt="" style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
         )}
