@@ -143,10 +143,6 @@ export interface ClientToServerEvents {
   /** Host resets the buzzer to idle (clears winner + any lockouts). */
   "host:resetBuzzer": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
 
-  /** Host re-opens buzzing after a wrong answer: the previous winner is locked out,
-   *  the buzzer re-arms for everyone else. */
-  "host:reopenBuzzer": (payload: { hostToken: string }, ack: (res: Ack) => void) => void;
-
   /** A player hits their buzzer. The server stamps arrival order and picks the winner. */
   "player:buzz": (ack: (res: Ack<{ winner: boolean }>) => void) => void;
 
@@ -156,13 +152,7 @@ export interface ClientToServerEvents {
     ack: (res: Ack) => void
   ) => void;
 
-  // ---- Jackpardy game flow (Phase 5a) ----
-
-  /** Host loads a board into the session, starting a Jackpardy game. */
-  "host:loadBoard": (
-    payload: { hostToken: string; boardId: string },
-    ack: (res: Ack) => void
-  ) => void;
+  // ---- Jackpardy game flow ----
 
   /** Host reveals a clue by its slot id (phase -> "clue"). */
   "host:selectClue": (
@@ -184,7 +174,6 @@ export interface ClientToServerEvents {
   /**
    * Host configures and starts the game with up to 2 board rounds (chosen up front)
    * and an optional Final Jackpardy question. Round 2 values are auto-doubled server-side.
-   * Replaces host:loadBoard for the multi-round flow.
    */
   "host:startRounds": (
     payload: { hostToken: string; boardIds: string[]; finalQuestionId?: string },

@@ -168,20 +168,6 @@ export class GameSession {
   }
 
   /**
-   * Re-open buzzing after a wrong answer: the current winner is locked out and the
-   * buzzer re-arms for everyone else. Keeps prior lockouts (so repeated wrong answers
-   * progressively exclude the players who missed). Returns false if there's no winner.
-   */
-  reopenBuzzer(): boolean {
-    const winner = this.buzzOrder[0];
-    if (!winner) return false;
-    this.lockedOut.add(winner);
-    this.buzzerPhase = "armed";
-    this.buzzOrder = [];
-    return true;
-  }
-
-  /**
    * Automatic steal: lock out the given player (who just answered wrong) and re-arm the
    * buzzer for everyone else. Prior lockouts accumulate. Used by the Jackpardy judge flow.
    */

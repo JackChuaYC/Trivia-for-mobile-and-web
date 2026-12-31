@@ -9,6 +9,7 @@ import type {
 } from "@jackpardy/shared";
 import { api, getToken } from "../api.js";
 import { useSession } from "../useSession.js";
+import { rankedPlayers } from "../scoring.js";
 
 /**
  * Host's Jackpardy game panel (PR 5a). Shown on the host Session tab once a session
@@ -142,7 +143,7 @@ function HostRoundComplete({
   hostToken: string;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const leader = [...players].sort((a, b) => b.score - a.score)[0];
+  const leader = rankedPlayers(players)[0];
   return (
     <div className="card stack">
       <h2>Round {game.round} complete</h2>
