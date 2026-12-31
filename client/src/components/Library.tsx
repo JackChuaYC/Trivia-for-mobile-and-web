@@ -209,7 +209,10 @@ function QuestionEditor({
           </div>
         )}
         <div>
-          <label>Clue (shown to players)</label>
+          <label>
+            Clue (shown to players)
+            {type !== "text" && <span className="muted"> — optional if media is attached</span>}
+          </label>
           <textarea
             rows={2}
             value={prompt}
@@ -220,7 +223,11 @@ function QuestionEditor({
           <label>Answer (host only)</label>
           <input value={answer} onChange={(e) => setAnswer(e.target.value)} />
         </div>
-        <button className="btn" type="submit" disabled={!prompt.trim() || !answer.trim()}>
+        <button
+          className="btn"
+          type="submit"
+          disabled={!answer.trim() || (!prompt.trim() && !mediaUrl.trim())}
+        >
           Add question
         </button>
       </form>

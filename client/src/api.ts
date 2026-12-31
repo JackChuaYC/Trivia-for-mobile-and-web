@@ -131,12 +131,4 @@ export const api = {
   },
 };
 
-/**
- * Resolve a stored mediaUrl to a loadable src. Uploaded files are stored as a
- * relative path ("/uploads/..") served by the SERVER, so prefix those with the
- * server origin. Absolute URLs (http/https, pasted by the host) are returned as-is.
- */
-export function mediaSrc(mediaUrl: string): string {
-  if (/^https?:\/\//i.test(mediaUrl)) return mediaUrl;
-  return `${SERVER_URL}${mediaUrl.startsWith("/") ? "" : "/"}${mediaUrl}`;
-}
+// (Media src resolution now lives in client/src/media.ts — resolveMedia/toAbsolute.)

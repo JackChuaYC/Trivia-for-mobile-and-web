@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import type { Player } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
-import { mediaSrc } from "../api.js";
 import { Scoreboard } from "./Scoreboard.js";
+import { MediaView } from "./MediaView.js";
 
 /**
  * Read-only big-screen (projector/TV) display. Joins a session as a passive observer
@@ -114,10 +115,14 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
           <div className="spacer" />
           <span className="room-code-display">{snap.roomCode}</span>
         </header>
-        <div className="card" style={{ textAlign: "center" }}>
+        <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
           <h2 style={{ color: "var(--gold)" }}>Waiting for the host to start…</h2>
+          <div style={{ background: "white", padding: 16, borderRadius: "var(--radius)" }}>
+            <QRCodeSVG value={`${window.location.origin}/?code=${snap.roomCode}`} size={220} />
+          </div>
           <p className="muted">
-            Join at <strong>{window.location.host}</strong> with code <strong>{snap.roomCode}</strong>
+            Scan to join, or open <strong>{window.location.host}</strong> and enter code{" "}
+            <strong>{snap.roomCode}</strong>. Same network required.
           </p>
         </div>
         <div className="card stack">
@@ -252,13 +257,7 @@ function BoardArea({
         </div>
         {/* Big centered point value, Jeopardy-style */}
         <div className="clue-value">{c.value}</div>
-        {c.mediaUrl && c.type === "image" && (
-          <img src={mediaSrc(c.mediaUrl)} alt="" style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
-        )}
-        {c.mediaUrl && c.type === "audio" && <audio src={mediaSrc(c.mediaUrl)} controls />}
-        {c.mediaUrl && c.type === "video" && (
-          <video src={mediaSrc(c.mediaUrl)} controls style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 12 }} />
-        )}
+        {c.mediaUrl && <MediaView mediaUrl={c.mediaUrl} type={c.type} />}
         {c.isDailyDouble && !c.prompt ? (
           <p style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 6vw, 3.4rem)", margin: 0, color: "var(--gold)" }}>
             DAILY DOUBLE
@@ -287,11 +286,11 @@ function BoardArea({
           {rows.map((row) =>
             game.columns.map((_, col) => {
               const cell = game.cells.find((cc) => cc.column === col && cc.row === row);
-              if (!cell) return <div key={`${col}-${row}`} className="board-cell empty" />;
+              if (!cell) return <div key={`${col}-${row}`} className="board-cell board-cell--display empty" />;
               return (
                 <div
                   key={cell.slotId}
-                  className="board-cell"
+                  className="board-cell board-cell--display"
                   style={cell.used ? { opacity: 0.25 } : undefined}
                 >
                   {!cell.used && <span className="val">{cell.value}</span>}

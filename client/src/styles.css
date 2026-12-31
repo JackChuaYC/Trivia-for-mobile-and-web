@@ -455,6 +455,17 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
               box-shadow var(--dur-fast) var(--ease);
 }
 .board-cell:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-glow); }
+
+/* Board DISPLAY cells (the big screen) centre their value, Jeopardy-style. The
+   editor cells keep the default top-left layout (they hold buttons + prompt). */
+.board-cell--display {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 110px;
+}
+.board-cell--display .val { font-size: clamp(2.6rem, 5vw, 4.5rem); }
+
 .board-cell .val {
   font-family: var(--font-display);
   font-weight: 800;

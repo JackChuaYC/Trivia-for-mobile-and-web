@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import { useEffect, useState } from "react";
 import type { Player, Team } from "@jackpardy/shared";
 import { getToken } from "../api.js";
 import { useSession } from "../useSession.js";
@@ -50,12 +49,6 @@ export function HostSession() {
     }
   }, [s.closedReason]);
 
-  // The URL players open to join. Points at the default (player) route with the code
-  // pre-filled. Uses the host's own origin, so a phone scanning the QR on the same LAN
-  // reaches the right machine (not "localhost").
-  const joinUrl = useMemo(() => {
-    return roomCode ? `${window.location.origin}/?code=${roomCode}` : "";
-  }, [roomCode]);
 
   async function start() {
     setError(null);
@@ -132,12 +125,9 @@ export function HostSession() {
             </span>
           </div>
           <div className="room-code-display">{roomCode}</div>
-          <div style={{ background: "white", padding: 12, borderRadius: "var(--radius-sm)", width: "fit-content" }}>
-            <QRCodeSVG value={joinUrl} size={160} />
-          </div>
           <p className="muted" style={{ fontSize: "0.8rem" }}>
-            Scan the QR, or open <strong>{window.location.host}</strong> and enter the
-            code. Players must be on the same network.
+            The QR code + join instructions are on the <strong>board display</strong>
+            (<code>/board?code={roomCode}</code>) for players to scan. Same network required.
           </p>
           <div className="row-wrap">
             {!started && (
@@ -150,6 +140,12 @@ export function HostSession() {
                 Start game
               </button>
             )}
+            <button
+              className="btn secondary"
+              onClick={() => window.open(`/board?code=${roomCode}`, "_blank", "noopener")}
+            >
+              Open board display ↗
+            </button>
             <button className="btn danger" onClick={endSession}>End session</button>
           </div>
           {!started && !snap?.game}
