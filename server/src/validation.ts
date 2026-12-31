@@ -19,15 +19,36 @@ export const updateCategorySchema = z.object({
 });
 
 // ---- Library: questions ----
-export const createQuestionSchema = z.object({
-  categoryId: z.string().min(1),
-  type: questionTypeSchema,
-  prompt: z.string().min(1),
-  mediaUrl: z.string().url().optional(),
-  answer: z.string().min(1),
+// mediaUrl accepts an absolute URL (pasted) OR a server-relative "/uploads/.." path
+// (from a local upload). A question needs EITHER a prompt or media.
+const mediaUrlSchema = z
+  .string()
+  .refine((v) => /^https?:\/\//i.test(v) || v.startsWith("/"), {
+    message: "mediaUrl must be a URL or an uploaded path",
+  });
+
+export const createQuestionSchema = z
+  .object({
+    categoryId: z.string().min(1),
+    type: questionTypeSchema,
+    prompt: z.string().optional(),
+    mediaUrl: mediaUrlSchema.optional(),
+    answer: z.string().min(1),
+    defaultValue: z.number().int().positive().optional(),
+  })
+  .refine((q) => (q.prompt && q.prompt.trim().length > 0) || !!q.mediaUrl, {
+    message: "Add question text or attach media",
+    path: ["prompt"],
+  });
+
+export const updateQuestionSchema = z.object({
+  categoryId: z.string().min(1).optional(),
+  type: questionTypeSchema.optional(),
+  prompt: z.string().optional(),
+  mediaUrl: mediaUrlSchema.optional(),
+  answer: z.string().min(1).optional(),
   defaultValue: z.number().int().positive().optional(),
 });
-export const updateQuestionSchema = createQuestionSchema.partial();
 
 // ---- Boards ----
 export const createBoardSchema = z.object({

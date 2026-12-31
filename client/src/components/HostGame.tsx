@@ -216,12 +216,12 @@ function HostBoard({
           {rows.map((row) =>
             game.columns.map((_, col) => {
               const cell = game.cells.find((c) => c.column === col && c.row === row);
-              if (!cell) return <div key={`${col}-${row}`} className="board-cell empty" />;
+              if (!cell) return <div key={`${col}-${row}`} className="board-cell board-cell--display empty" />;
               return (
                 <button
                   type="button"
                   key={cell.slotId}
-                  className="board-cell"
+                  className="board-cell board-cell--display"
                   disabled={cell.used}
                   onClick={() => pick(cell.slotId)}
                   style={cell.used ? { opacity: 0.35 } : undefined}
