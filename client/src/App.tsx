@@ -6,6 +6,7 @@ import { Boards } from "./components/Boards.js";
 import { HostSession } from "./components/HostSession.js";
 import { PlayerApp } from "./components/PlayerApp.js";
 import { BoardDisplay } from "./components/BoardDisplay.js";
+import { RouletteStage } from "./roulette/RouletteStage.js";
 
 type HostTab = "library" | "boards" | "session";
 
@@ -27,6 +28,10 @@ export default function App() {
   // /board?code=XXXX -> read-only big-screen display
   if (path === "/board" || path.startsWith("/board/")) {
     return <BoardDisplay roomCode={params.get("code") ?? undefined} />;
+  }
+  // /roulette-stage -> RuLEEtte stage + wheel (standalone theme preview for now)
+  if (path === "/roulette-stage" || path.startsWith("/roulette-stage/")) {
+    return <RouletteStage />;
   }
   // default -> player join app
   const code = params.get("code") ?? params.get("join") ?? undefined;
