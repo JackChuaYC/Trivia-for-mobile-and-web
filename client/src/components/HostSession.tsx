@@ -140,6 +140,12 @@ export function HostSession() {
                 Start game
               </button>
             )}
+            <button
+              className="btn secondary"
+              onClick={() => window.open(`/board?code=${roomCode}`, "_blank", "noopener")}
+            >
+              Open board display ↗
+            </button>
             <button className="btn danger" onClick={endSession}>End session</button>
           </div>
           {!started && !snap?.game}
