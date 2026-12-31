@@ -124,7 +124,7 @@ function RoundsSetup({
           ))}
         </select>
       </div>
-      <button className="btn" onClick={start} disabled={!round1}>Start game</button>
+      <button className="btn" onClick={start} disabled={!round1}>Confirm boards</button>
     </div>
   );
 }

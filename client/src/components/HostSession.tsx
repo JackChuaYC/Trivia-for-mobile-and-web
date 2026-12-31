@@ -152,9 +152,7 @@ export function HostSession() {
             )}
             <button className="btn danger" onClick={endSession}>End session</button>
           </div>
-          {!started && !snap?.game && (
-            <p className="muted" style={{ fontSize: "0.8rem" }}>Configure the boards below, then Start game.</p>
-          )}
+          {!started && !snap?.game}
         </div>
 
         {/* Roster + controls */}
