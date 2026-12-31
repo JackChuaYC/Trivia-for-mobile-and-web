@@ -411,12 +411,12 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
 /* Big centered clue value, Jeopardy-style, on the board display. */
 .clue-value {
   font-family: var(--font-display);
-  font-weight: 900;
+  font-weight: 800;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(3rem, 12vw, 7rem);
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
   line-height: 1;
-  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 /* ---- Jackpardy board grid ---- */
