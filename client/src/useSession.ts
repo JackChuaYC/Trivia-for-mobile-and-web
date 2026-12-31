@@ -110,10 +110,6 @@ export function useSession() {
     (hostToken: string) => emitAck("host:resetBuzzer", { hostToken }),
     []
   );
-  const reopenBuzzer = useCallback(
-    (hostToken: string) => emitAck("host:reopenBuzzer", { hostToken }),
-    []
-  );
   const buzz = useCallback(
     () =>
       new Promise<Ack<{ winner: boolean }>>((resolve) => {
@@ -132,10 +128,6 @@ export function useSession() {
   );
 
   // ---- Jackpardy game flow ----
-  const loadBoard = useCallback(
-    (hostToken: string, boardId: string) => emitAck("host:loadBoard", { hostToken, boardId }),
-    []
-  );
   const startRounds = useCallback(
     (hostToken: string, boardIds: string[], finalQuestionId?: string) =>
       emitAck("host:startRounds", { hostToken, boardIds, finalQuestionId }),
@@ -215,12 +207,10 @@ export function useSession() {
     // buzzer
     armBuzzer,
     resetBuzzer,
-    reopenBuzzer,
     buzz,
     // board
     joinBoard,
     // jackpardy
-    loadBoard,
     startRounds,
     nextRound,
     startFinal,

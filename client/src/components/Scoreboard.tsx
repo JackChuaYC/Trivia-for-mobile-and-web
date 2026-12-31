@@ -1,4 +1,5 @@
 import type { Player, Team } from "@jackpardy/shared";
+import { rankedScores } from "../scoring.js";
 
 /**
  * Final scoreboard, ranked high-to-low. Shows either individual players or team
@@ -17,18 +18,7 @@ export function Scoreboard({
   /** Larger type for the big-screen board display. */
   big?: boolean;
 }) {
-  const rows =
-    mode === "team"
-      ? teams
-          .map((t) => ({
-            key: t.id,
-            name: t.name,
-            score: players.filter((p) => p.teamId === t.id).reduce((s, p) => s + p.score, 0),
-          }))
-          .sort((a, b) => b.score - a.score)
-      : [...players]
-          .sort((a, b) => b.score - a.score)
-          .map((p) => ({ key: p.id, name: p.name, score: p.score }));
+  const rows = rankedScores(players, teams, mode);
 
   if (rows.length === 0) {
     return <p className="muted">{mode === "team" ? "No teams." : "No players."}</p>;

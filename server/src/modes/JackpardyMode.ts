@@ -118,19 +118,6 @@ export class JackpardyMode implements GameMode {
     return this.currentRound < this.rounds.length - 1;
   }
 
-  /** True if the Final round is available (configured + on the last board round done). */
-  canStartFinal(): boolean {
-    return this.finalQuestion !== null && !this.hasNextRound() && this.phase === "roundComplete";
-  }
-
-  isActiveDailyDouble(): boolean {
-    return this.activeCell()?.isDailyDouble ?? false;
-  }
-
-  dailyDoubleState(): { playerId: string | null; wager: number | null } {
-    return { playerId: this.ddPlayerId, wager: this.ddWager };
-  }
-
   // ---- Board transitions ----
 
   selectClue(slotId: string): { ok: boolean; message?: string; isDailyDouble?: boolean } {

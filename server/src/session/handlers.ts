@@ -222,18 +222,6 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     broadcast(io, session);
   });
 
-  // ---- Buzzer: host re-opens after a wrong answer (missed player locked out) ----
-  socket.on("host:reopenBuzzer", ({ hostToken }, ack) => {
-    const session = requireHostSession(socket, hostToken, ack);
-    if (!session) return;
-    if (!session.reopenBuzzer()) {
-      ack({ ok: false, message: "No one has buzzed yet to re-open" });
-      return;
-    }
-    ack({ ok: true });
-    broadcast(io, session);
-  });
-
   // ---- Buzzer: a player buzzes ----
   socket.on("player:buzz", (ack) => {
     const session = playerSession(socket, ack);
@@ -260,18 +248,6 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     ack({ ok: true });
     // Send the current public snapshot immediately so the board renders at once.
     socket.emit("session:update", session.snapshot());
-  });
-
-  // ---- Jackpardy: host loads a board (starts the game) ----
-  socket.on("host:loadBoard", async ({ hostToken, boardId }, ack) => {
-    const session = requireHostSession(socket, hostToken, ack);
-    if (!session) return;
-    const board = await fetchBoardShared(boardId);
-    if (!board) { ack({ ok: false, message: "Board not found" }); return; }
-    if (board.slots.length === 0) { ack({ ok: false, message: "That board has no clues yet" }); return; }
-    session.mode = new JackpardyMode([board]);
-    ack({ ok: true });
-    broadcast(io, session);
   });
 
   // ---- Jackpardy: host starts the game with up to 2 rounds + optional Final ----

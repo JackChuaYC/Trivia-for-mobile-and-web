@@ -4,6 +4,7 @@ import type { Player } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
 import { Scoreboard } from "./Scoreboard.js";
 import { MediaView } from "./MediaView.js";
+import { rankedPlayers, rankedTeams } from "../scoring.js";
 
 /**
  * Read-only big-screen (projector/TV) display. Joins a session as a passive observer
@@ -75,14 +76,9 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
     );
   }
 
-  // Leaderboard: individuals sorted high-to-low; team totals derived (sum of members).
-  const byScore = [...snap.players].sort((a, b) => b.score - a.score);
-  const teamTotals = snap.teams
-    .map((t) => ({
-      name: t.name,
-      total: snap.players.filter((p) => p.teamId === t.id).reduce((s2, p) => s2 + p.score, 0),
-    }))
-    .sort((a, b) => b.total - a.total);
+  // Leaderboard rows (shared ranking logic).
+  const byScore = rankedPlayers(snap.players);
+  const teamTotals = rankedTeams(snap.players, snap.teams);
 
   const winnerName = snap.buzzer.winnerId
     ? snap.players.find((p) => p.id === snap.buzzer.winnerId)?.name ?? null
@@ -171,21 +167,24 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
       <div className="grid-2">
         <div className="card stack">
           <h2>Players</h2>
-          {byScore.map((p: Player) => (
-            <div key={p.id} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
-              <span className={`status-dot ${p.connected ? "on" : "off"}`} />
-              <span style={{ flex: 1 }}>{p.name}</span>
-              <span className="pill gold">{p.score}</span>
-            </div>
-          ))}
+          {byScore.map((row) => {
+            const connected = snap.players.find((p) => p.id === row.key)?.connected ?? false;
+            return (
+              <div key={row.key} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+                <span className={`status-dot ${connected ? "on" : "off"}`} />
+                <span style={{ flex: 1 }}>{row.name}</span>
+                <span className="pill gold">{row.score}</span>
+              </div>
+            );
+          })}
         </div>
         <div className="card stack">
           <h2>Teams</h2>
           {teamTotals.length === 0 && <p className="muted">No teams.</p>}
           {teamTotals.map((t) => (
-            <div key={t.name} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
+            <div key={t.key} className="list-item" style={{ flexDirection: "row", alignItems: "center" }}>
               <span style={{ flex: 1 }}>{t.name}</span>
-              <span className="pill gold">{t.total}</span>
+              <span className="pill gold">{t.score}</span>
             </div>
           ))}
         </div>
