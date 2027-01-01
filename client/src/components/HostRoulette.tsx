@@ -51,12 +51,6 @@ export function HostRoulette({
     const res = await session.setScore(hostToken, p.id, Number(v));
     if (!res.ok) setError(res.message);
   }
-  async function kick(p: Player) {
-    if (!confirm(`Remove ${p.name} from the game?`)) return;
-    setError(null);
-    const res = await session.kick(hostToken, p.id);
-    if (!res.ok) setError(res.message);
-  }
   async function toggleArm() {
     setError(null);
     const res = await session.rouletteArmGameEnd(hostToken, !armed);
@@ -127,13 +121,12 @@ export function HostRoulette({
                 )}
               </div>
 
-              {/* Row 2: scoring (+1 / -1 / Set…) + kick */}
+              {/* Row 2: scoring (+1 / -1 / Set…). Kick lives in the Players roster,
+                  away from these gameplay controls. */}
               <div className="row-wrap" style={{ marginTop: 6 }}>
                 <button className="btn small" onClick={() => adjust(p.id, 1)}>+1</button>
                 <button className="btn danger small" onClick={() => adjust(p.id, -1)}>-1</button>
                 <button className="btn secondary small" onClick={() => setExact(p)}>Set…</button>
-                <div className="spacer" />
-                <button className="btn danger small" onClick={() => kick(p)}>Kick</button>
               </div>
 
               {/* Row 3: live rule/modifier cards, styled like /board. */}
