@@ -7,8 +7,9 @@ import { HostSession } from "./components/HostSession.js";
 import { PlayerApp } from "./components/PlayerApp.js";
 import { BoardDisplay } from "./components/BoardDisplay.js";
 import { RouletteStage } from "./roulette/RouletteStage.js";
+import { RouletteLibrary } from "./components/RouletteLibrary.js";
 
-type HostTab = "library" | "boards" | "session";
+type HostTab = "library" | "boards" | "session" | "roulette";
 
 /**
  * Entry router (no router library — a simple path check keeps things lean):
@@ -79,10 +80,14 @@ function HostApp() {
           <button className={`tab ${tab === "boards" ? "active" : ""}`} onClick={() => setTab("boards")}>
             Boards
           </button>
+          <button className={`tab ${tab === "roulette" ? "active" : ""}`} onClick={() => setTab("roulette")}>
+            RuLEEtte
+          </button>
         </nav>
         {tab === "session" && <HostSession />}
         {tab === "library" && <Library />}
         {tab === "boards" && <Boards />}
+        {tab === "roulette" && <RouletteLibrary />}
       </div>
     </>
   );

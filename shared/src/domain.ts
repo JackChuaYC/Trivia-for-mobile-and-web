@@ -4,7 +4,21 @@
  */
 
 /** Which game mode a session is running. New modes are added here + a GameMode impl on the server. */
-export type GameModeId = "jackpardy"; // "roulette" to be added later.
+export type GameModeId = "jackpardy" | "roulette";
+
+/** RuLEEtte: a wheel position's inner-layer kind (revealed on the 2nd landing). */
+export type RouletteInnerType = "prompt" | "modifier";
+
+/** RuLEEtte: a host-authored wheel position (the "onion": outer rule + inner prompt/modifier). */
+export interface RoulettePosition {
+  id: string;
+  rule: string;
+  innerType: RouletteInnerType;
+  innerText: string;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 /** Media/content type of a question. Verbal answers are judged by the host for all of these. */
 export type QuestionType = "text" | "image" | "audio" | "video";

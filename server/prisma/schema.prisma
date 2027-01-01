@@ -79,3 +79,23 @@ model BoardSlot {
 
   @@unique([boardId, column, row])
 }
+
+// ---- RuLEEtte (game mode 2) content ----
+//
+// The host authors a set of wheel POSITIONS. Each position is an "onion": the OUTER
+// layer is a rule (revealed on the 1st landing), the INNER layer is a prompt or a
+// (simple) modifier (triggered on the 2nd landing by any player). The wheel a game
+// plays is the set of these positions + one engine-level game-end position (game-end
+// is not stored content — it's added at play time and is unreachable until the host
+// arms it). Game-changing modifiers are a built-in catalog (code), not stored here.
+model RoulettePosition {
+  id        String   @id @default(cuid())
+  // Outer layer: the rule that attaches to the spinning player on the 1st landing.
+  rule      String
+  // Inner layer kind + text, triggered on the 2nd landing.
+  innerType String   // "prompt" | "modifier" (validated in the app layer)
+  innerText String
+  order     Int      @default(0) // position order on the wheel
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
