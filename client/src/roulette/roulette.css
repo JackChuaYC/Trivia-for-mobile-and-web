@@ -48,7 +48,7 @@
   overflow: hidden;
   /* Luminous teal: a brighter center glow over the base so the stage feels lit. */
   background:
-    radial-gradient(ellipse at 50% 38%, #6fbcd1 0%, var(--r-teal) 52%, #3f8aa0 100%);
+    radial-gradient(ellipse at 50% 38%, #5aafc6 0%, var(--r-teal) 55%, #3f8aa0 100%);
   padding: clamp(10px, 2vh, 24px) clamp(12px, 2vw, 32px);
   padding-top: max(clamp(10px, 2vh, 24px), env(safe-area-inset-top));
   padding-bottom: max(clamp(10px, 2vh, 24px), env(safe-area-inset-bottom));
@@ -104,8 +104,7 @@
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 50% 22%, rgba(255, 240, 200, 0.28), transparent 46%),
-    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08), transparent 60%);
+    radial-gradient(circle at 50% 20%, rgba(255, 240, 200, 0.14), transparent 42%);
 }
 .roulette-stage > * { position: relative; z-index: 1; }
 
@@ -243,8 +242,9 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--r-cream);
+  color: var(--r-ink);               /* dark ink reads on the bright teal */
   font-size: clamp(0.9rem, 1.4vw, 1.2rem);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); /* tiny lift for crispness */
 }
 .roulette-result {
   width: 100%;
@@ -270,10 +270,10 @@
   display: grid;
   place-items: center;
   padding: 0.7em 0.9em;
-  background: rgba(255, 255, 255, 0.10);
-  border: 3px dashed rgba(255, 255, 255, 0.5);
+  background: rgba(42, 26, 20, 0.14);          /* warm ink tint → text reads */
+  border: 3px dashed rgba(42, 26, 20, 0.45);
   border-radius: var(--r-radius);
-  color: var(--r-cream);
+  color: var(--r-ink);
   font-family: var(--r-display);
   font-weight: 800;
   font-size: clamp(1.1rem, 2vw, 1.6rem);
