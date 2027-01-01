@@ -150,24 +150,30 @@ export function HostSession() {
           </div>
         </div>
 
-        {/* Roster + controls */}
-        <div className="card stack">
-          <h2>Players ({snap?.players.length ?? 0})</h2>
-          {started && snap?.game?.mode !== "roulette" && (
-            <p className="muted" style={{ fontSize: "0.8rem" }}>
-              Game started — players can't switch teams now, but you still can below.
-            </p>
-          )}
-          <Roster
-            players={snap?.players ?? []}
-            teams={snap?.teams ?? []}
-            hideTeams={snap?.game?.mode === "roulette"}
-            onAssign={(pid, tid) => s.assignTeam(hostToken, pid, tid)}
-            onAdjust={(pid, delta) => s.adjustScore(hostToken, pid, delta)}
-            onSet={(pid, score) => s.setScore(hostToken, pid, score)}
-            onKick={(pid) => s.kick(hostToken, pid)}
-          />
-        </div>
+        {/* Roster + controls.
+            For a LIVE RuLEEtte game all contestant controls (unlock, +1/-1, set,
+            kick, cards) are centralised in the "RuLEEtte — run controls" panel below,
+            so this generic roster is hidden then. It still shows pre-start (joining)
+            and for Jackpardy at all times. */}
+        {!(started && snap?.game?.mode === "roulette") && (
+          <div className="card stack">
+            <h2>Players ({snap?.players.length ?? 0})</h2>
+            {started && snap?.game?.mode !== "roulette" && (
+              <p className="muted" style={{ fontSize: "0.8rem" }}>
+                Game started — players can't switch teams now, but you still can below.
+              </p>
+            )}
+            <Roster
+              players={snap?.players ?? []}
+              teams={snap?.teams ?? []}
+              hideTeams={snap?.game?.mode === "roulette"}
+              onAssign={(pid, tid) => s.assignTeam(hostToken, pid, tid)}
+              onAdjust={(pid, delta) => s.adjustScore(hostToken, pid, delta)}
+              onSet={(pid, score) => s.setScore(hostToken, pid, score)}
+              onKick={(pid) => s.kick(hostToken, pid)}
+            />
+          </div>
+        )}
       </div>
 
       {/* Game over: the final scoreboard with a player/team toggle. */}
