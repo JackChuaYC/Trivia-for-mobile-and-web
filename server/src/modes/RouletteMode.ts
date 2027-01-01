@@ -107,7 +107,7 @@ export class RouletteMode implements GameMode {
   /** A host-assigned delegated mechanic awaiting the assigned player's choice (one at a time). */
   private delegatedTask: {
     id: string;
-    kind: "swap" | "give" | "clone" | "flip";
+    kind: "swap" | "give" | "clone" | "flip" | "shred";
     assignedPlayerId: string;
     otherId?: string; // player id or "host"
   } | null = null;
@@ -325,13 +325,15 @@ export class RouletteMode implements GameMode {
    * "host"), required for swap/give/clone. Validation of ids is done by the caller.
    */
   assignTask(
-    kind: "swap" | "give" | "clone" | "flip",
+    kind: "swap" | "give" | "clone" | "flip" | "shred",
     assignedPlayerId: string,
     otherId?: string
   ): { ok: boolean; message?: string } {
     if (this.delegatedTask) return { ok: false, message: "A delegated task is already in progress." };
-    if (kind !== "flip" && !otherId) return { ok: false, message: "Pick the other player." };
-    if (kind !== "flip" && otherId === assignedPlayerId) {
+    // flip + shred act on the player's OWN rules — no counterparty needed.
+    const soloKind = kind === "flip" || kind === "shred";
+    if (!soloKind && !otherId) return { ok: false, message: "Pick the other player." };
+    if (!soloKind && otherId === assignedPlayerId) {
       return { ok: false, message: "Pick two different participants." };
     }
     this.delegatedTask = { id: crypto.randomUUID(), kind, assignedPlayerId, otherId };
@@ -370,6 +372,9 @@ export class RouletteMode implements GameMode {
     switch (task.kind) {
       case "flip":
         res = this.flip(me, myCardId);
+        break;
+      case "shred":
+        res = this.shred(me, myCardId);
         break;
       case "give":
         res = this.transferCard(me, this.holderRefFor(task.otherId!), myCardId);

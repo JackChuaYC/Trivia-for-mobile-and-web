@@ -127,19 +127,27 @@ export function RouletteLibrary() {
           {innerType === "gamechanger" ? (
             <>
               <div>
-                <label htmlFor="r-modifier">Game-changing modifier</label>
-                <select
-                  id="r-modifier"
-                  value={modifierId}
-                  onChange={(e) => setModifierId(e.target.value as GameChangingModifierId)}
-                >
-                  <option value="flip">Flip (invert a rule)</option>
-                  <option value="clone">Clone (duplicate a rule)</option>
-                  <option value="swap">Swap (trade a rule)</option>
-                  <option value="left">Left (pass rules left)</option>
-                  <option value="australia">Australia (flip everything)</option>
-                  <option value="freakyFriday">Freaky Friday (swap rule sets)</option>
-                </select>
+                <label>Game-changing modifier</label>
+                <div className="row-wrap" role="group" aria-label="Game-changing modifier">
+                  {([
+                    ["flip", "Flip"],
+                    ["clone", "Clone"],
+                    ["swap", "Swap"],
+                    ["left", "Left"],
+                    ["australia", "Australia"],
+                    ["freakyFriday", "Freaky Friday"],
+                  ] as [GameChangingModifierId, string][]).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`btn small ${modifierId === id ? "" : "secondary"}`}
+                      aria-pressed={modifierId === id}
+                      onClick={() => setModifierId(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <label htmlFor="r-inner-note">Note for the host (optional)</label>

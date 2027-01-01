@@ -235,7 +235,7 @@ export function useSession() {
     []
   );
   const rouletteAssignTask = useCallback(
-    (hostToken: string, kind: "swap" | "give" | "clone" | "flip", assignedPlayerId: string, otherId?: string) =>
+    (hostToken: string, kind: "swap" | "give" | "clone" | "flip" | "shred", assignedPlayerId: string, otherId?: string) =>
       emitAck("host:roulette:assignTask", { hostToken, kind, assignedPlayerId, otherId }),
     []
   );

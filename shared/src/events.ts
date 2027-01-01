@@ -292,7 +292,7 @@ export interface ClientToServerEvents {
   "host:roulette:assignTask": (
     payload: {
       hostToken: string;
-      kind: "swap" | "give" | "clone" | "flip";
+      kind: "swap" | "give" | "clone" | "flip" | "shred";
       assignedPlayerId: string;
       otherId?: string;
     },

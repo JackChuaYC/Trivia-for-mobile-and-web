@@ -13,13 +13,21 @@ const players: Player[] = [
   { id: "b", name: "Ben", teamId: null, score: 0, connected: true },
 ];
 
-/** Give player `pid` a rule card by spinning for them; returns the card id. */
+/**
+ * Give player `pid` a rule card by spinning for them; returns the NEWEST card id.
+ * A shared wheel can land on a non-rule inner (a prompt attaches nothing), so spin
+ * until the player's card count grows.
+ */
 function giveRule(mode: RouletteMode, pid: string): string {
   mode.view({ isHost: true }, players); // sync turn order
-  mode.unlock(pid);
-  mode.spin(pid);
-  const v = mode.view({ isHost: true }, players);
-  return v.players.find((p) => p.id === pid)!.cards[0].id;
+  const before = mode.view({ isHost: true }, players).players.find((p) => p.id === pid)!.cards.length;
+  for (let i = 0; i < 50; i++) {
+    mode.unlock(pid);
+    mode.spin(pid);
+    const cards = mode.view({ isHost: true }, players).players.find((p) => p.id === pid)!.cards;
+    if (cards.length > before) return cards[cards.length - 1].id;
+  }
+  throw new Error(`giveRule: player ${pid} never gained a card`);
 }
 
 describe("accusations", () => {
@@ -50,7 +58,9 @@ describe("accusations", () => {
   });
 
   it("valid → accuser +1 & accused -1; false → accuser -1 only; queue clears", () => {
-    const mode = new RouletteMode([pos("p1", "No names")]);
+    const mode = new RouletteMode(
+      Array.from({ length: 8 }, (_, i) => pos(`p${i}`, `No names ${i}`))
+    );
     const ruleId = giveRule(mode, "b");
     mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, ruleId);
     const acc = mode.view({ isHost: true }, players).pendingAccusations[0];
@@ -74,9 +84,13 @@ describe("accusations", () => {
   });
 
   it("delegated SWAP: host assigns, assigned player's submit swaps the chosen cards", () => {
-    const mode = new RouletteMode([pos("p1", "R1"), pos("p2", "R2")]);
+    const mode = new RouletteMode([pos("p1", "R1"), pos("p2", "R2"), pos("p3", "R3"), pos("p4", "R4")]);
     const aCard = giveRule(mode, "a");
     const bCard = giveRule(mode, "b");
+    const findCard = (pid: string, id: string) =>
+      mode.view({ isHost: true }, players).players.find((p) => p.id === pid)!.cards.find((c) => c.id === id);
+    const aText = findCard("a", aCard)!.text;
+    const bText = findCard("b", bCard)!.text;
 
     expect(mode.assignTask("swap", "a", "b").ok).toBe(true);
     // One task at a time.
@@ -94,8 +108,9 @@ describe("accusations", () => {
 
     const v = mode.view({ isHost: true }, players);
     expect(v.delegatedTask).toBeNull();
-    expect(v.players.find((p) => p.id === "a")!.cards.map((c) => c.text)).toContain("R2");
-    expect(v.players.find((p) => p.id === "b")!.cards.map((c) => c.text)).toContain("R1");
+    // a's chosen card text is now on b, and b's is now on a.
+    expect(v.players.find((p) => p.id === "a")!.cards.map((c) => c.text)).toContain(bText);
+    expect(v.players.find((p) => p.id === "b")!.cards.map((c) => c.text)).toContain(aText);
   });
 
   it("delegated GIVE: assigned player's card moves to the other holder", () => {

@@ -624,6 +624,7 @@ function DelegatedTaskModal({
     give: `Give one of your rules to ${task.otherName}`,
     clone: `Copy one of your rules onto ${task.otherName}`,
     flip: "Flip one of your rules",
+    shred: "Shred one of your rules (destroy it)",
   };
   const needsOther = task.kind === "swap";
   const canSubmit = !!myCard && (!needsOther || !!otherCard);
@@ -642,7 +643,13 @@ function DelegatedTaskModal({
         <div className="roulette-accuse-title">{title[task.kind]}</div>
         {err && <div className="error">{err}</div>}
 
-        <span className="roulette-accuse-hint">Your rule{needsOther ? " to give up" : ""}:</span>
+        <span className="roulette-accuse-hint">
+          {task.kind === "shred" ? "Your rule to shred:"
+            : task.kind === "flip" ? "Your rule to flip:"
+            : task.kind === "clone" ? "Your rule to copy:"
+            : needsOther ? "Your rule to give up:"
+            : "Your rule to give:"}
+        </span>
         {task.myCards.length === 0 ? (
           <span className="roulette-accuse-hint">You have no rules to use.</span>
         ) : (

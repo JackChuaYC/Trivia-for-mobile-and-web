@@ -443,14 +443,16 @@ function Mechanics({
   const [active, setActive] = useState<ModId | null>(null);
 
   const TABS: { id: ModId; label: string }[] = [
+    // Overlapping mechanics (also delegable) first, in the delegate-bar order…
     { id: "transfer", label: "Give" },
     { id: "swap", label: "Swap" },
     { id: "clone", label: "Clone" },
     { id: "flip", label: "Flip" },
+    { id: "shred", label: "Shred" },
+    // …then the direct-only mechanics.
     { id: "left", label: "Left" },
     { id: "freakyFriday", label: "Freaky Friday" },
     { id: "australia", label: "Australia" },
-    { id: "shred", label: "Shred" },
   ];
 
   return (
@@ -534,19 +536,22 @@ function DelegateFlow({
   hostToken: string;
   setError: (m: string | null) => void;
 }) {
-  const [kind, setKind] = useState<"swap" | "give" | "clone" | "flip">("swap");
+  type DelegateKind = "give" | "swap" | "clone" | "flip" | "shred";
+  const [kind, setKind] = useState<DelegateKind>("give");
   const [assigned, setAssigned] = useState<string | null>(null);
   const [other, setOther] = useState<string | null>(null);
 
   const task = game.delegatedTask;
-  const needsOther = kind !== "flip";
+  // flip + shred act on the player's own rules; the rest need a counterparty.
+  const needsOther = kind !== "flip" && kind !== "shred";
 
   // Role labels per mechanic.
-  const roles: Record<typeof kind, { assigned: string; other: string }> = {
-    swap: { assigned: "Swapper (picks both cards)", other: "Swapee" },
+  const roles: Record<DelegateKind, { assigned: string; other: string }> = {
     give: { assigned: "Giver", other: "Receiver" },
+    swap: { assigned: "Swapper (picks both cards)", other: "Swapee" },
     clone: { assigned: "Source (picks a card to copy)", other: "Copy onto" },
     flip: { assigned: "Flips one of their own rules", other: "" },
+    shred: { assigned: "Shreds one of their own rules", other: "" },
   };
 
   async function assign() {
@@ -563,6 +568,7 @@ function DelegateFlow({
       task.kind === "swap" ? `swap with ${task.otherName}` :
       task.kind === "give" ? `give a rule to ${task.otherName}` :
       task.kind === "clone" ? `clone a rule onto ${task.otherName}` :
+      task.kind === "shred" ? "shred one of their rules" :
       "flip one of their rules";
     return (
       <div className="stack" style={{ border: "2px solid var(--gold)", borderRadius: "var(--radius)", padding: 10 }}>
@@ -588,11 +594,11 @@ function DelegateFlow({
         Pick who acts; they choose the rule(s) on their phone.
       </span>
       <div className="row-wrap">
-        {(["swap", "give", "clone", "flip"] as const).map((k) => (
+        {(["give", "swap", "clone", "flip", "shred"] as const).map((k) => (
           <button
             key={k}
             className={`btn small ${kind === k ? "" : "secondary"}`}
-            onClick={() => { setKind(k); if (k === "flip") setOther(null); }}
+            onClick={() => { setKind(k); if (k === "flip" || k === "shred") setOther(null); }}
           >
             {k[0].toUpperCase() + k.slice(1)}
           </button>

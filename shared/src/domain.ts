@@ -126,10 +126,11 @@ export interface RouletteAccusation {
  *  - give:  the assigned player (giver) picks one of their rules to give to `other`.
  *  - clone: the assigned player (source) picks one of their rules to clone onto `other`.
  *  - swap:  the assigned player (swapper) picks one of their rules AND one of `other`'s.
+ *  - shred: the assigned player picks one of THEIR OWN rules to destroy.
  */
 export interface RouletteDelegatedTask {
   id: string;
-  kind: "swap" | "give" | "clone" | "flip";
+  kind: "swap" | "give" | "clone" | "flip" | "shred";
   /** The player who chooses on their phone. */
   assignedPlayerId: string;
   assignedPlayerName: string;
