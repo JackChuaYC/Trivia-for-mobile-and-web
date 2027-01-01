@@ -159,11 +159,10 @@
   position: absolute;
   top: 50%;
   left: 0;
-  /* Push the center further off the left edge so LESS than half shows and the wheel
-     can be larger. -62% => the visible right portion is ~38% of the wheel width. */
-  transform: translate(-62%, -50%);
-  /* Bigger wheel; grows with the viewport height. */
-  width: min(118vh, 1040px);
+  /* center sits on the column's left edge → right half visible */
+  transform: translate(-50%, -50%);
+  /* Fill the available stage height; grow with the viewport. */
+  width: min(96vh, 860px);
   aspect-ratio: 1;
 }
 .roulette-wheel-svg {
@@ -179,9 +178,9 @@
 .roulette-pointer {
   position: absolute;
   top: 50%;
-  /* Wheel center is pushed to -0.62*W, so its right edge is at 0.38*W from the area's
-     left. Put the pointer just inside that edge. Matches the holder width above. */
-  left: calc(min(118vh, 1040px) * 0.35);
+  /* Wheel center is on the area's left edge, so its right edge is at width/2.
+     Put the pointer just inside that edge. Matches the holder width above. */
+  left: calc(min(96vh, 860px) * 0.47);
   transform: translateY(-50%);
   width: 0; height: 0;
   border-top: 22px solid transparent;
@@ -262,14 +261,15 @@
   100% { transform: scale(1); opacity: 1; }
 }
 
-/* ---- Right column: contestants stacked vertically ---- */
+/* ---- Right column: contestants stacked vertically, sized to fit WITHOUT scrolling.
+   Players share the column height evenly (flex: 1) so more players = shorter plates,
+   never a scrollbar. ---- */
 .roulette-contestants {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: clamp(8px, 1.4vh, 16px);
-  overflow-y: auto; /* if many players, scroll within the column only */
-  padding-right: 2px;
+  gap: clamp(6px, 1vh, 12px);
+  justify-content: center;
 }
 .roulette-nameplate {
   background: var(--r-blue);
@@ -277,11 +277,15 @@
   border: var(--r-outline);
   border-radius: var(--r-radius);
   box-shadow: var(--r-shadow);
-  padding: 10px 12px;
+  padding: clamp(6px, 1vh, 12px) 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  flex: none;
+  justify-content: center;
+  gap: 6px;
+  /* Share available height so all players fit; cap so few players don't look huge. */
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 150px;
 }
 .roulette-nameplate.active {
   background: var(--r-yellow);
@@ -352,7 +356,9 @@
     right: -10px;
     transform: translateY(-50%);
   }
-  .roulette-contestants { height: auto; overflow: visible; }
+  .roulette-contestants { height: auto; overflow: visible; justify-content: flex-start; }
+  /* On the stacked layout, let nameplates size to their content (no flex sharing). */
+  .roulette-nameplate { flex: none; max-height: none; }
   /* Keep plaques/nameplates within the padded width. */
   .roulette-result, .roulette-prompt-empty { max-width: 100%; }
 }
