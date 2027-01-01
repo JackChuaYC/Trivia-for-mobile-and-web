@@ -741,7 +741,7 @@ function AccuseModal({
             <span className="roulette-accuse-hint" style={{ marginTop: 8 }}>…or the shared Golden Rule:</span>
             <div className="roulette-cards">
               <button type="button" className="roulette-card rule" onClick={() => onPick("golden")}>
-                ⭐ {golden}
+                {golden} (Golden Rule)
               </button>
             </div>
           </>
