@@ -12,6 +12,8 @@ import type {
   JackpardyBoard,
   BoardSlotWithQuestion,
   QuestionType,
+  RoulettePosition,
+  RouletteInnerType,
 } from "@jackpardy/shared";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
@@ -113,6 +115,22 @@ export const api = {
   updateSlot: (id: string, input: Partial<Omit<BoardSlotWithQuestion, "id" | "question">>) =>
     request<BoardSlotWithQuestion>("PUT", `/api/slots/${id}`, input),
   deleteSlot: (id: string) => request("DELETE", `/api/slots/${id}`),
+
+  // ---- RuLEEtte positions (host content library) ----
+  listRoulettePositions: () =>
+    request<RoulettePosition[]>("GET", "/api/roulette/positions"),
+  createRoulettePosition: (input: {
+    rule: string;
+    innerType: RouletteInnerType;
+    innerText: string;
+    order?: number;
+  }) => request<RoulettePosition>("POST", "/api/roulette/positions", input),
+  updateRoulettePosition: (
+    id: string,
+    input: Partial<{ rule: string; innerType: RouletteInnerType; innerText: string; order: number }>
+  ) => request<RoulettePosition>("PUT", `/api/roulette/positions/${id}`, input),
+  deleteRoulettePosition: (id: string) =>
+    request("DELETE", `/api/roulette/positions/${id}`),
 
   // ---- Media upload ----
   /** Upload a local media file; returns the stored URL path + detected type. */

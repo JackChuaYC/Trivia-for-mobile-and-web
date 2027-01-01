@@ -186,6 +186,38 @@ export function useSession() {
     []
   );
 
+  // ---- RuLEEtte ----
+  const rouletteStart = useCallback(
+    (hostToken: string) => emitAck("host:roulette:start", { hostToken }),
+    []
+  );
+  const rouletteUnlock = useCallback(
+    (hostToken: string, playerId: string | null) =>
+      emitAck("host:roulette:unlock", { hostToken, playerId }),
+    []
+  );
+  const rouletteArmGameEnd = useCallback(
+    (hostToken: string, armed: boolean) =>
+      emitAck("host:roulette:armGameEnd", { hostToken, armed }),
+    []
+  );
+  const rouletteTransferCard = useCallback(
+    (hostToken: string, fromPlayerId: string, toPlayerId: string, cardId: string) =>
+      emitAck("host:roulette:transferCard", { hostToken, fromPlayerId, toPlayerId, cardId }),
+    []
+  );
+  const rouletteSpin = useCallback(
+    () =>
+      new Promise<Ack<{ slotIndex: number; targetRotation: number; spinNonce: number }>>(
+        (resolve) => {
+          (socket as unknown as {
+            emit: (e: string, cb: (res: Ack<{ slotIndex: number; targetRotation: number; spinNonce: number }>) => void) => void;
+          }).emit("player:roulette:spin", resolve);
+        }
+      ),
+    []
+  );
+
   return {
     snapshot,
     closedReason,
@@ -220,6 +252,12 @@ export function useSession() {
     finalAnswer,
     endGame,
     setScoreboard,
+    // roulette
+    rouletteStart,
+    rouletteUnlock,
+    rouletteArmGameEnd,
+    rouletteTransferCard,
+    rouletteSpin,
     selectClue,
     closeClue,
     setDailyDouble,

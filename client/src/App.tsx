@@ -6,8 +6,10 @@ import { Boards } from "./components/Boards.js";
 import { HostSession } from "./components/HostSession.js";
 import { PlayerApp } from "./components/PlayerApp.js";
 import { BoardDisplay } from "./components/BoardDisplay.js";
+import { RouletteStage } from "./roulette/RouletteStage.js";
+import { RouletteLibrary } from "./components/RouletteLibrary.js";
 
-type HostTab = "library" | "boards" | "session";
+type HostTab = "library" | "boards" | "session" | "roulette";
 
 /**
  * Entry router (no router library — a simple path check keeps things lean):
@@ -27,6 +29,10 @@ export default function App() {
   // /board?code=XXXX -> read-only big-screen display
   if (path === "/board" || path.startsWith("/board/")) {
     return <BoardDisplay roomCode={params.get("code") ?? undefined} />;
+  }
+  // /roulette-stage -> RuLEEtte stage + wheel (standalone theme preview for now)
+  if (path === "/roulette-stage" || path.startsWith("/roulette-stage/")) {
+    return <RouletteStage />;
   }
   // default -> player join app
   const code = params.get("code") ?? params.get("join") ?? undefined;
@@ -74,10 +80,14 @@ function HostApp() {
           <button className={`tab ${tab === "boards" ? "active" : ""}`} onClick={() => setTab("boards")}>
             Boards
           </button>
+          <button className={`tab ${tab === "roulette" ? "active" : ""}`} onClick={() => setTab("roulette")}>
+            RuLEEtte
+          </button>
         </nav>
         {tab === "session" && <HostSession />}
         {tab === "library" && <Library />}
         {tab === "boards" && <Boards />}
+        {tab === "roulette" && <RouletteLibrary />}
       </div>
     </>
   );

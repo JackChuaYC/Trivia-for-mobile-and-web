@@ -64,8 +64,41 @@ The app serves three distinct roles/screens off the same web app:
 - Each future mode owns its OWN content type (e.g. a `RouletteCard` library); the trivia
   library is not forced to serve shapes it doesn't fit.
 
-## Game mode 2: Roulette (future — researched, NOT yet built)
-Based on Dropout's Game Changer "Rulette"/"Rulette 2". Mechanics (for later design):
+## Game mode 2: RuLEEtte (Phase 7 — decisions locked, rules TBD)
+
+Second game mode, inspired by Dropout's Game Changer "Rulette"/"Rulette 2".
+
+**Naming (locked):**
+- **User-facing name: "RuLEEtte"** (exact capitalization — capital R, L, E, E).
+- **Internal `GameMode` id stays `roulette`** (lowercase, code-safe). Keep display name and
+  code id separate; never rename the id to the stylized form.
+
+**Theme (locked):**
+- RuLEEtte screens get a **Game Changer HOMAGE** look (bold, high-energy game-show vibe:
+  spinning wheel, playful typography, high-contrast neon-on-dark). It is an homage in the
+  same spirit — NOT a copy of Dropout's brand assets, logos, or trademarked fonts.
+- **Per-mode theming via `data-theme`** (locked approach): a `data-theme="roulette"` attribute
+  (or class) on a wrapper swaps CSS custom-property token overrides. Jackpardy screens keep
+  the current "Modern Studio Broadcast" look unchanged; RuLEEtte screens adopt the homage theme.
+  No duplicated stylesheets — tokens are overridden under the `[data-theme]` selector.
+
+**Build approach (locked):**
+- Build the RuLEEtte **game mode first**, applying the Game Changer homage theme to its
+  screens as we build them (don't theme a blank page). Capture the theme as a reusable style
+  skill AFTERWARD only if the user wants it locked as a standard.
+- Plain CSS still (no framework), per the existing styling rule. Homage, system-fonts-first
+  (web fonts only with solid fallbacks, for offline LAN parity).
+
+**Reuse of the `GameMode` abstraction (why this is cheap):** the session engine owns
+players/teams/scores/host/connection; RuLEEtte is a NEW class implementing `GameMode` with
+its OWN content type (e.g. a wheel-card library) and gameplay. Jackpardy's buzzer/board code
+is untouched. The `GameMode` boundary was drawn high in Phase 5 precisely for this.
+
+**Rules: TBD** — the user will specify RuLEEtte's gameplay (wheel cards, rules/prompts/
+modifiers, scoring, call-outs, teams/solo) before implementation. The earlier research below
+is reference only, to be superseded by the user's actual rules.
+
+### Research reference (Game Changer mechanics — to be confirmed/superseded by the user)
 - Players spin a wheel; each spin yields a **rule**, a **prompt**, or a **modifier** card.
 - Rules attach to the spinning player and accumulate; they must obey all held rules.
 - Prompts are things players act out while obeying their current rules.
@@ -73,8 +106,6 @@ Based on Dropout's Game Changer "Rulette"/"Rulette 2". Mechanics (for later desi
 - If a player catches another breaking one of their rules, they tattle to the host, gain a
   point, and transfer one of their rules onto the breaker. If the host catches it first, the
   breaker just loses a point (no transfer).
-- Confirms the `GameMode` boundary is drawn high: the session engine owns players/scores/host;
-  each mode owns its content + gameplay. Buzzers are Jackpardy-specific; wheel/rules are Roulette-specific.
 
 ## Session & lobby rules (Phase 3 — locked)
 - **Room codes:** 4-letter uppercase (e.g. "WXYZ"). Easy to read aloud / type on a phone.

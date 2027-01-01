@@ -23,6 +23,7 @@ import { authRouter } from "./routes/auth.js";
 import { libraryRouter } from "./routes/library.js";
 import { boardsRouter } from "./routes/boards.js";
 import { uploadRouter } from "./routes/upload.js";
+import { rouletteRouter } from "./routes/roulette.js";
 import { registerSessionHandlers } from "./session/handlers.js";
 
 const app = express();
@@ -43,6 +44,7 @@ app.use("/api/auth", authRouter);
 app.use("/api", requireHost, uploadRouter);
 app.use("/api", requireHost, libraryRouter);
 app.use("/api", requireHost, boardsRouter);
+app.use("/api", requireHost, rouletteRouter);
 
 const httpServer = createServer(app);
 

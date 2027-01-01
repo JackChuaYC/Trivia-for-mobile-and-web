@@ -432,11 +432,11 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 56px;
-  padding: 6px 8px;
+  min-height: 64px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  font-size: 0.9rem;
+  font-size: clamp(1.4rem, 2.2vw, 1.9rem);
 }
 .board-cell {
   min-width: 140px;
@@ -462,10 +462,11 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
   align-items: center;
   justify-content: center;
   text-align: center;
-  min-height: 110px;
+  min-height: 130px;
 }
-.board-cell--display .val { font-size: clamp(3rem, 7vw, 6.5rem); }
-.board-cell--display { min-height: 130px; }
+/* Chain both classes so this beats the generic ".board-cell .val" below regardless
+   of source order (equal specificity would otherwise let the later rule win). */
+.board-cell.board-cell--display .val { font-size: clamp(3rem, 7vw, 5.5rem); }
 
 .board-cell .val {
   font-family: var(--font-display);

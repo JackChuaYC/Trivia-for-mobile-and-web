@@ -232,8 +232,9 @@ export class GameSession {
         order: opts?.isHost ? [...this.buzzOrder] : [],
         lockedOut: [...this.lockedOut],
       },
-      // Mode view is role-aware: the host's includes the active clue's answer.
-      game: this.mode ? this.mode.view({ isHost: opts?.isHost ?? false }) : null,
+      // Mode view is role-aware: the host's may include secrets. Modes that render
+      // per-player state (e.g. Roulette cards/turn) receive the player list.
+      game: this.mode ? this.mode.view({ isHost: opts?.isHost ?? false }, players) : null,
       gameOver: this.gameOver,
       scoreboard: this.scoreboard,
       youId: opts?.forPlayerId,
