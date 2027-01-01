@@ -121,13 +121,14 @@ export const api = {
     request<RoulettePosition[]>("GET", "/api/roulette/positions"),
   createRoulettePosition: (input: {
     rule: string;
+    flipText?: string | null;
     innerType: RouletteInnerType;
     innerText: string;
     order?: number;
   }) => request<RoulettePosition>("POST", "/api/roulette/positions", input),
   updateRoulettePosition: (
     id: string,
-    input: Partial<{ rule: string; innerType: RouletteInnerType; innerText: string; order: number }>
+    input: Partial<{ rule: string; flipText: string | null; innerType: RouletteInnerType; innerText: string; order: number }>
   ) => request<RoulettePosition>("PUT", `/api/roulette/positions/${id}`, input),
   deleteRoulettePosition: (id: string) =>
     request("DELETE", `/api/roulette/positions/${id}`),

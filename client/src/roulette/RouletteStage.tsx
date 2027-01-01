@@ -28,7 +28,7 @@ export interface StagePlayer {
   active: boolean;
   /** Running score, shown on the nameplate. Omitted (e.g. demo) → no score pill. */
   score?: number;
-  cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier" }[];
+  cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier"; isFlipped?: boolean }[];
 }
 
 export interface RouletteStageProps {
@@ -42,6 +42,10 @@ export interface RouletteStageProps {
   reducedMotion?: boolean;
   /** Optional spin control rendered in the center column (host/demo). */
   action?: React.ReactNode;
+  /** The session-wide Golden Rule banner (null text → hidden). */
+  goldenRule?: { text: string | null; isFlipped: boolean };
+  /** Show the persistent Australia indicator. */
+  australiaActive?: boolean;
 }
 
 /** Map a live RouletteSlot's kind to its wheel segment color + ink. */
@@ -81,7 +85,7 @@ export function stagePlayersFromView(players: RoulettePlayerView[]): StagePlayer
     name: p.name,
     active: p.canSpin,
     score: p.score,
-    cards: p.cards.map((c) => ({ id: c.id, text: c.text, kind: c.kind })),
+    cards: p.cards.map((c) => ({ id: c.id, text: c.text, kind: c.kind, isFlipped: c.isFlipped })),
   }));
 }
 
@@ -93,16 +97,29 @@ export function RouletteStage({
   players,
   reducedMotion = false,
   action,
+  goldenRule,
+  australiaActive = false,
 }: RouletteStageProps) {
   return (
     <div className="roulette-theme">
       <div className="roulette-stage">
-        {/* Header: title across the top */}
+        {/* Header: title across the top + Golden Rule banner + Australia indicator */}
         <div className="roulette-stage-header">
           <div className="roulette-title-wrap">
             <h1 className="roulette-title">RuLEEtte</h1>
           </div>
+          {australiaActive && (
+            <div className="roulette-australia" aria-label="Australia mode active">🇦🇺 AUSTRALIA</div>
+          )}
         </div>
+        {goldenRule?.text && (
+          <div className="roulette-golden" role="note">
+            <span className="roulette-golden-tag">Golden Rule</span>
+            <span className="roulette-golden-text">
+              {goldenRule.text}{goldenRule.isFlipped && <span title="flipped"> ⇅</span>}
+            </span>
+          </div>
+        )}
 
         {/* Live region for the result (polite; single stable node). */}
         <p aria-live="polite" style={{ position: "absolute", left: -9999 }}>
@@ -163,7 +180,9 @@ export function RouletteStage({
                 <div className="roulette-cards">
                   {p.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
                   {p.cards.map((c, i) => (
-                    <span key={c.id ?? i} className={`roulette-card ${c.kind}`}>{c.text}</span>
+                    <span key={c.id ?? i} className={`roulette-card ${c.kind} ${c.isFlipped ? "flipped" : ""}`}>
+                      {c.text}{c.isFlipped && <span aria-hidden="true"> ⇅</span>}
+                    </span>
                   ))}
                 </div>
               </div>
@@ -357,6 +376,8 @@ export function LiveRouletteStage({
       players={players}
       reducedMotion={!!reduced}
       action={action}
+      goldenRule={displayView.goldenRule}
+      australiaActive={displayView.australiaActive}
     />
   );
 }

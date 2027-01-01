@@ -33,9 +33,23 @@ import type {
   RouletteResult,
   RoulettePlayerView,
   RouletteInnerType,
+  GoldenRuleView,
   Player,
 } from "@jackpardy/shared";
 import type { GameMode } from "./GameMode.js";
+import {
+  type MechanicsState,
+  type HolderRef,
+  makeCard,
+  giveCard,
+  applySwap,
+  applyClone,
+  applyFlip,
+  applyLeft,
+  applyAustralia,
+  applyFreakyFriday,
+  shredCard,
+} from "./rouletteMechanics.js";
 
 /** Internal per-slot state. Every slot is a full onion (rule / inner / Game End core). */
 interface Slot {
@@ -43,6 +57,8 @@ interface Slot {
   positionId: string;
   state: RoulettePositionState;
   rule: string;
+  /** Optional authored inverse of the rule (for FLIP / AUSTRALIA once taken as a card). */
+  flipText: string | null;
   innerType: RouletteInnerType | null;
   innerText: string;
 }
@@ -53,8 +69,15 @@ export class RouletteMode implements GameMode {
   readonly id = "roulette" as const;
 
   private slots: Slot[];
-  /** cards per playerId (rules + modifiers accumulated). */
-  private cards = new Map<string, RouletteCard[]>();
+  /** Mechanics state: per-player cards, host cards, golden rule, australia, turn order.
+   *  Mutated by the pure reducers in rouletteMechanics.ts. */
+  private mech: MechanicsState = {
+    cards: new Map<string, RouletteCard[]>(),
+    hostCards: [],
+    goldenRule: null,
+    australiaActive: false,
+    turnOrder: [],
+  };
   private activePlayerId: string | null = null;
   private gameEndArmed = false;
   private phase: Phase = "ready";
@@ -64,7 +87,7 @@ export class RouletteMode implements GameMode {
   private spinNonce = 0;
   private result: RouletteResult | null = null;
 
-  constructor(positions: RoulettePosition[], opts?: { hostId?: string }) {
+  constructor(positions: RoulettePosition[]) {
     // Build the wheel: one slot per authored position (in order). There is no separate
     // game-end slot — Game End is the innermost layer of every onion.
     const ordered = [...positions].sort((a, b) => a.order - b.order);
@@ -73,24 +96,33 @@ export class RouletteMode implements GameMode {
       positionId: p.id,
       state: "fresh" as RoulettePositionState,
       rule: p.rule,
+      flipText: p.flipText ?? null,
       innerType: p.innerType,
       innerText: p.innerText,
     }));
-    // The host starts with the "host" rule (host is a player too).
-    if (opts?.hostId) {
-      this.cards.set(opts.hostId, [{ id: crypto.randomUUID(), text: "The Host", kind: "rule" }]);
-    }
+    // The host starts with the "host" rule (the host is a card-holder too).
+    this.mech.hostCards.push(makeCard("Host the show", "rule", { isHostRule: true }));
   }
 
   // ---- Queries ----
 
   private cardsFor(playerId: string): RouletteCard[] {
-    let list = this.cards.get(playerId);
+    let list = this.mech.cards.get(playerId);
     if (!list) {
       list = [];
-      this.cards.set(playerId, list);
+      this.mech.cards.set(playerId, list);
     }
     return list;
+  }
+
+  /** Keep the mechanics turn-order ring in sync with the session's players. */
+  private syncTurnOrder(players: Player[]): void {
+    const ids = players.map((p) => p.id);
+    // Preserve existing order; append newcomers; drop those who left.
+    const kept = this.mech.turnOrder.filter((id) => ids.includes(id));
+    const added = ids.filter((id) => !kept.includes(id));
+    this.mech.turnOrder = [...kept, ...added];
+    for (const id of ids) if (!this.mech.cards.has(id)) this.mech.cards.set(id, []);
   }
 
   // ---- Host controls ----
@@ -124,14 +156,38 @@ export class RouletteMode implements GameMode {
     }
   }
 
-  /** Transfer a rule card from one player to another (host-only). */
-  transferCard(fromPlayerId: string, toPlayerId: string, cardId: string): { ok: boolean; message?: string } {
-    const from = this.cardsFor(fromPlayerId);
-    const idx = from.findIndex((c) => c.id === cardId);
-    if (idx === -1) return { ok: false, message: "Card not found on that player" };
-    const [card] = from.splice(idx, 1);
-    this.cardsFor(toPlayerId).push(card);
-    return { ok: true };
+  /** Transfer a card between two holders (player / host / golden rule) — host-only. */
+  transferCard(from: HolderRef, to: HolderRef, cardId: string): { ok: boolean; message?: string } {
+    return giveCard(this.mech, from, to, cardId);
+  }
+
+  // ---- Game-changing modifiers (host-triggered; engine executes) ----
+
+  left(picks: Record<string, string | null>) {
+    return applyLeft(this.mech, picks);
+  }
+  clone(source: HolderRef, cardId: string, target: HolderRef) {
+    return applyClone(this.mech, source, cardId, target);
+  }
+  flip(holder: HolderRef, cardId: string) {
+    return applyFlip(this.mech, holder, cardId);
+  }
+  swap(a: HolderRef, aCardId: string, b: HolderRef, bCardId: string) {
+    return applySwap(this.mech, a, aCardId, b, bCardId);
+  }
+  australia() {
+    return applyAustralia(this.mech);
+  }
+  freakyFriday(aId: string, bId: string) {
+    return applyFreakyFriday(this.mech, aId, bId);
+  }
+  shred(holder: HolderRef, cardId: string) {
+    return shredCard(this.mech, holder, cardId);
+  }
+
+  /** Set (or clear) the Golden Rule's text directly (host authors it). */
+  setGoldenRule(text: string | null, flipText?: string): void {
+    this.mech.goldenRule = text ? makeCard(text, "rule", { flipText }) : null;
   }
 
   // ---- Spin (server-authoritative) ----
@@ -168,15 +224,21 @@ export class RouletteMode implements GameMode {
     // Apply onion lifecycle + build the result.
     let result: RouletteResult;
     if (landing.state === "fresh") {
-      // 1st landing: rule attaches to the spinning player.
-      this.cardsFor(playerId).push({ id: crypto.randomUUID(), text: landing.rule, kind: "rule" });
+      // 1st landing: rule attaches to the spinning player. If AUSTRALIA is already
+      // active, the newly-taken rule comes in flipped to match the table.
+      const card = makeCard(landing.rule, "rule", { flipText: landing.flipText ?? undefined });
+      if (this.mech.australiaActive && card.flipText !== undefined) {
+        card.text = card.flipText;
+        card.isFlipped = true;
+      }
+      this.cardsFor(playerId).push(card);
       landing.state = "ruleTaken";
       this.phase = "revealed";
       result = { slotIndex: landing.index, kind: "rule", text: landing.rule, playerId };
     } else if (landing.state === "ruleTaken") {
       // 2nd landing: inner triggers.
       if (landing.innerType === "modifier") {
-        this.cardsFor(playerId).push({ id: crypto.randomUUID(), text: landing.innerText, kind: "modifier" });
+        this.cardsFor(playerId).push(makeCard(landing.innerText, "modifier"));
       }
       landing.state = "spent";
       this.phase = "revealed";
@@ -234,6 +296,7 @@ export class RouletteMode implements GameMode {
   // ---- View ----
 
   view({ isHost }: { isHost: boolean }, players: Player[] = []): RouletteView {
+    this.syncTurnOrder(players);
     const slots: RouletteSlot[] = this.slots.map((s) => {
       // The wheel segment peels with the onion lifecycle:
       //   fresh     -> the RULE (teal)
@@ -270,13 +333,25 @@ export class RouletteMode implements GameMode {
       };
     });
 
-    const playerViews: RoulettePlayerView[] = players.map((p) => ({
+    // Order player views by the turn-order ring so LEFT direction reads left-to-right.
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const ordered = [
+      ...this.mech.turnOrder.map((id) => byId.get(id)).filter((p): p is Player => !!p),
+      ...players.filter((p) => !this.mech.turnOrder.includes(p.id)),
+    ];
+    const playerViews: RoulettePlayerView[] = ordered.map((p) => ({
       id: p.id,
       name: p.name,
       canSpin: p.id === this.activePlayerId,
       score: p.score,
       cards: this.cardsFor(p.id),
     }));
+
+    const golden: GoldenRuleView = {
+      text: this.mech.goldenRule?.text ?? null,
+      flipText: this.mech.goldenRule?.flipText,
+      isFlipped: this.mech.goldenRule?.isFlipped ?? false,
+    };
 
     return {
       mode: "roulette",
@@ -289,6 +364,9 @@ export class RouletteMode implements GameMode {
       result: this.result,
       // gameEndArmed is a host-only detail (players shouldn't know it's armed).
       gameEndArmed: isHost ? this.gameEndArmed : undefined,
+      goldenRule: golden,
+      australiaActive: this.mech.australiaActive,
+      hostCards: this.mech.hostCards,
     };
   }
 }

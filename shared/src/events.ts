@@ -9,7 +9,7 @@
  * Phase 3 covers session lifecycle + lobby. Buzzer/gameplay events come in Phase 4+.
  */
 
-import type { Player, Team, JackpardyView, RouletteView } from "./domain.js";
+import type { Player, Team, JackpardyView, RouletteView, RouletteHolder } from "./domain.js";
 
 /**
  * Buzzer phase:
@@ -241,9 +241,60 @@ export interface ClientToServerEvents {
     ack: (res: Ack) => void
   ) => void;
 
-  /** Host transfers a rule card from one player to another. */
+  /** Host gives a card from one holder to another (player / host / golden rule). */
   "host:roulette:transferCard": (
-    payload: { hostToken: string; fromPlayerId: string; toPlayerId: string; cardId: string },
+    payload: { hostToken: string; from: RouletteHolder; to: RouletteHolder; cardId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host sets (or clears with text=null) the session-wide Golden Rule. */
+  "host:roulette:setGoldenRule": (
+    payload: { hostToken: string; text: string | null; flipText?: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  // ---- Game-changing modifiers (host-triggered; engine executes) ----
+
+  /** LEFT: each player passes one chosen card to the player on their left.
+   *  `picks` maps playerId -> cardId (or null to pass nothing). */
+  "host:roulette:left": (
+    payload: { hostToken: string; picks: Record<string, string | null> },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** CLONE: duplicate a holder's card onto a target holder. */
+  "host:roulette:clone": (
+    payload: { hostToken: string; source: RouletteHolder; cardId: string; target: RouletteHolder },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** FLIP: invert one rule's text on a holder. */
+  "host:roulette:flip": (
+    payload: { hostToken: string; holder: RouletteHolder; cardId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** SWAP: exchange one card each between two holders. */
+  "host:roulette:swap": (
+    payload: { hostToken: string; a: RouletteHolder; aCardId: string; b: RouletteHolder; bCardId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** AUSTRALIA: flip every in-play rule + set the persistent accent. */
+  "host:roulette:australia": (
+    payload: { hostToken: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** FREAKY_FRIDAY: two players swap their entire rule sets. */
+  "host:roulette:freakyFriday": (
+    payload: { hostToken: string; aPlayerId: string; bPlayerId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** SHRED: permanently remove a card from a holder. */
+  "host:roulette:shred": (
+    payload: { hostToken: string; holder: RouletteHolder; cardId: string },
     ack: (res: Ack) => void
   ) => void;
 

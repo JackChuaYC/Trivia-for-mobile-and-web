@@ -13,6 +13,7 @@ export function RouletteLibrary() {
 
   // New-position form state.
   const [rule, setRule] = useState("");
+  const [flipText, setFlipText] = useState("");
   const [innerType, setInnerType] = useState<RouletteInnerType>("prompt");
   const [innerText, setInnerText] = useState("");
 
@@ -34,11 +35,13 @@ export function RouletteLibrary() {
     try {
       await api.createRoulettePosition({
         rule: rule.trim(),
+        flipText: flipText.trim() || null,
         innerType,
         innerText: innerText.trim(),
         order: positions.length,
       });
       setRule("");
+      setFlipText("");
       setInnerText("");
       setInnerType("prompt");
       await reload();
@@ -66,8 +69,8 @@ export function RouletteLibrary() {
         <p className="muted" style={{ fontSize: "0.85rem" }}>
           Each position is an “onion”: the <strong>rule</strong> is revealed when a player
           first lands on it; its inner <strong>prompt</strong> or <strong>modifier</strong>
-          triggers when anyone lands on it again. The wheel size = your positions + one
-          game-end slot.
+          triggers when anyone lands on it again. Game End is the innermost layer of
+          every onion (reachable once a position is used up and you arm it).
         </p>
         <form className="stack" onSubmit={addPosition}>
           <div>
@@ -77,6 +80,15 @@ export function RouletteLibrary() {
               value={rule}
               onChange={(e) => setRule(e.target.value)}
               placeholder="e.g. You must speak in rhyme"
+            />
+          </div>
+          <div>
+            <label htmlFor="r-flip">Flipped version (optional — for Flip / Australia)</label>
+            <input
+              id="r-flip"
+              value={flipText}
+              onChange={(e) => setFlipText(e.target.value)}
+              placeholder="e.g. You must never rhyme"
             />
           </div>
           <div>
@@ -129,6 +141,7 @@ export function RouletteLibrary() {
             </div>
             <div className="muted" style={{ fontSize: "0.8rem" }}>
               {p.innerType === "prompt" ? "Prompt" : "Modifier"}: {p.innerText}
+              {p.flipText && <> · Flip: {p.flipText}</>}
             </div>
           </div>
         ))}

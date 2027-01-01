@@ -33,6 +33,7 @@ rouletteRouter.post("/roulette/positions", async (req, res) => {
   const position = await prisma.roulettePosition.create({
     data: {
       rule: parsed.data.rule,
+      flipText: parsed.data.flipText ?? null,
       innerType: parsed.data.innerType,
       innerText: parsed.data.innerText,
       order: parsed.data.order ?? 0,
