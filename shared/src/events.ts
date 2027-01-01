@@ -284,6 +284,33 @@ export interface ClientToServerEvents {
     ack: (res: Ack) => void
   ) => void;
 
+  /**
+   * Host DELEGATES a mechanic to a player: the host picks the mechanic + participants,
+   * the assigned player then chooses the rule(s) on their phone. `otherId` is a player
+   * id or "host" (required for swap/give/clone). One delegated task at a time.
+   */
+  "host:roulette:assignTask": (
+    payload: {
+      hostToken: string;
+      kind: "swap" | "give" | "clone" | "flip";
+      assignedPlayerId: string;
+      otherId?: string;
+    },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host cancels the in-flight delegated task. */
+  "host:roulette:cancelTask": (
+    payload: { hostToken: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** The assigned player submits their rule choice(s) for the delegated task. */
+  "player:roulette:submitTask": (
+    payload: { myCardId: string; otherCardId?: string },
+    ack: (res: Ack) => void
+  ) => void;
+
   // ---- Game-changing modifiers (host-triggered; engine executes) ----
 
   /** LEFT: each player passes one chosen card to the player on their left.

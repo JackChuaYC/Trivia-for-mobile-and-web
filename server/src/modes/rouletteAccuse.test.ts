@@ -73,6 +73,51 @@ describe("accusations", () => {
     expect(falseRes).toMatchObject({ ok: true, accuserId: "a", accuserDelta: -1, accusedDelta: 0 });
   });
 
+  it("delegated SWAP: host assigns, assigned player's submit swaps the chosen cards", () => {
+    const mode = new RouletteMode([pos("p1", "R1"), pos("p2", "R2")]);
+    const aCard = giveRule(mode, "a");
+    const bCard = giveRule(mode, "b");
+
+    expect(mode.assignTask("swap", "a", "b").ok).toBe(true);
+    // One task at a time.
+    expect(mode.assignTask("give", "a", "b").ok).toBe(false);
+
+    const task = mode.view({ isHost: true }, players).delegatedTask!;
+    expect(task.kind).toBe("swap");
+    expect(task.assignedPlayerId).toBe("a");
+    expect(task.otherCards?.map((c) => c.id)).toContain(bCard);
+
+    // Wrong player can't complete it.
+    expect(mode.submitTask("b", aCard, bCard).ok).toBe(false);
+    // Assigned player swaps their card for b's.
+    expect(mode.submitTask("a", aCard, bCard).ok).toBe(true);
+
+    const v = mode.view({ isHost: true }, players);
+    expect(v.delegatedTask).toBeNull();
+    expect(v.players.find((p) => p.id === "a")!.cards.map((c) => c.text)).toContain("R2");
+    expect(v.players.find((p) => p.id === "b")!.cards.map((c) => c.text)).toContain("R1");
+  });
+
+  it("delegated GIVE: assigned player's card moves to the other holder", () => {
+    const mode = new RouletteMode([pos("p1", "Gift")]);
+    const aCard = giveRule(mode, "a");
+    mode.assignTask("give", "a", "b");
+    expect(mode.submitTask("a", aCard).ok).toBe(true);
+    const v = mode.view({ isHost: true }, players);
+    expect(v.players.find((p) => p.id === "a")!.cards).toHaveLength(0);
+    expect(v.players.find((p) => p.id === "b")!.cards.map((c) => c.text)).toContain("Gift");
+  });
+
+  it("delegated FLIP: assigned player flips their own rule (no other needed)", () => {
+    const mode = new RouletteMode([{ id: "p1", rule: "Polite", flipText: "Rude", innerType: "prompt", innerText: "t", order: 0, createdAt: "", updatedAt: "" }]);
+    const aCard = giveRule(mode, "a");
+    mode.assignTask("flip", "a");
+    expect(mode.submitTask("a", aCard).ok).toBe(true);
+    const card = mode.view({ isHost: true }, players).players.find((p) => p.id === "a")!.cards[0];
+    expect(card.text).toBe("Rude");
+    expect(card.isFlipped).toBe(true);
+  });
+
   it("can accuse the host seat (no score change on the host)", () => {
     const mode = new RouletteMode([pos("p1", "A rule")]);
     mode.view({ isHost: true }, players);

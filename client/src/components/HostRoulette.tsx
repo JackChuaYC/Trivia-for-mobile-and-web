@@ -456,6 +456,11 @@ function Mechanics({
   return (
     <div className="stack" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
       <strong>Mechanics</strong>
+
+      {/* Delegate a mechanic to a player (they choose the rules on their phone). */}
+      <DelegateFlow session={session} game={game} players={players} hostToken={hostToken} setError={setError} />
+
+      <span className="muted" style={{ fontSize: "0.8rem" }}>Or apply a mechanic directly:</span>
       <div className="row-wrap">
         {TABS.map((t) => (
           <button
@@ -508,6 +513,132 @@ function Mechanics({
       {active === "shred" && (
         <FlipFlow shred session={session} game={game} players={players} hostToken={hostToken} setError={setError} />
       )}
+    </div>
+  );
+}
+
+/**
+ * Delegate a mechanic to a player: the host picks the mechanic + participants; the
+ * assigned player then chooses the actual rule(s) on their phone. One task at a time.
+ */
+function DelegateFlow({
+  session,
+  game,
+  players,
+  hostToken,
+  setError,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: RouletteView;
+  players: Player[];
+  hostToken: string;
+  setError: (m: string | null) => void;
+}) {
+  const [kind, setKind] = useState<"swap" | "give" | "clone" | "flip">("swap");
+  const [assigned, setAssigned] = useState<string | null>(null);
+  const [other, setOther] = useState<string | null>(null);
+
+  const task = game.delegatedTask;
+  const needsOther = kind !== "flip";
+
+  // Role labels per mechanic.
+  const roles: Record<typeof kind, { assigned: string; other: string }> = {
+    swap: { assigned: "Swapper (picks both cards)", other: "Swapee" },
+    give: { assigned: "Giver", other: "Receiver" },
+    clone: { assigned: "Source (picks a card to copy)", other: "Copy onto" },
+    flip: { assigned: "Flips one of their own rules", other: "" },
+  };
+
+  async function assign() {
+    if (!assigned || (needsOther && !other)) return;
+    setError(null);
+    const res = await session.rouletteAssignTask(hostToken, kind, assigned, needsOther ? other! : undefined);
+    if (res.ok) { setAssigned(null); setOther(null); }
+    else setError(res.message);
+  }
+
+  // A task is already in flight: show its status + a cancel.
+  if (task) {
+    const label =
+      task.kind === "swap" ? `swap with ${task.otherName}` :
+      task.kind === "give" ? `give a rule to ${task.otherName}` :
+      task.kind === "clone" ? `clone a rule onto ${task.otherName}` :
+      "flip one of their rules";
+    return (
+      <div className="stack" style={{ border: "2px solid var(--gold)", borderRadius: "var(--radius)", padding: 10 }}>
+        <strong>Waiting on {task.assignedPlayerName}…</strong>
+        <span className="muted" style={{ fontSize: "0.85rem" }}>
+          {task.assignedPlayerName} is choosing on their phone ({label}).
+        </span>
+        <div className="row-wrap">
+          <button className="btn secondary small" onClick={() => session.rouletteCancelTask(hostToken)}>
+            Cancel task
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const others = players.filter((p) => p.id !== assigned);
+
+  return (
+    <div className="stack" style={{ border: "1px dashed var(--border)", borderRadius: "var(--radius)", padding: 10 }}>
+      <strong>Delegate to a player</strong>
+      <span className="muted" style={{ fontSize: "0.8rem" }}>
+        Pick who acts; they choose the rule(s) on their phone.
+      </span>
+      <div className="row-wrap">
+        {(["swap", "give", "clone", "flip"] as const).map((k) => (
+          <button
+            key={k}
+            className={`btn small ${kind === k ? "" : "secondary"}`}
+            onClick={() => { setKind(k); if (k === "flip") setOther(null); }}
+          >
+            {k[0].toUpperCase() + k.slice(1)}
+          </button>
+        ))}
+      </div>
+      <div className="stack" style={{ gap: 4 }}>
+        <label style={{ margin: 0 }}>{roles[kind].assigned}</label>
+        <div className="row-wrap">
+          {players.map((p) => (
+            <button
+              key={p.id}
+              className={`btn small ${assigned === p.id ? "" : "secondary"}`}
+              onClick={() => { setAssigned(p.id); if (other === p.id) setOther(null); }}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      {needsOther && assigned && (
+        <div className="stack" style={{ gap: 4 }}>
+          <label style={{ margin: 0 }}>{roles[kind].other}</label>
+          <div className="row-wrap">
+            {others.map((p) => (
+              <button
+                key={p.id}
+                className={`btn small ${other === p.id ? "" : "secondary"}`}
+                onClick={() => setOther(p.id)}
+              >
+                {p.name}
+              </button>
+            ))}
+            <button
+              className={`btn small ${other === "host" ? "" : "secondary"}`}
+              onClick={() => setOther("host")}
+            >
+              Host
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="row-wrap">
+        <button className="btn small" onClick={assign} disabled={!assigned || (needsOther && !other)}>
+          Send to {assigned ? players.find((p) => p.id === assigned)?.name : "player"}
+        </button>
+      </div>
     </div>
   );
 }

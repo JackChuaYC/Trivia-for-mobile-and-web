@@ -578,6 +578,9 @@ function RoulettePlayer({
     </div>
   );
 
+  // A delegated mechanic assigned to ME: show the rule-picker task pop-up.
+  const myTask = game.delegatedTask && game.delegatedTask.assignedPlayerId === myId ? game.delegatedTask : null;
+
   return (
     <>
       <LiveRouletteStage
@@ -596,7 +599,93 @@ function RoulettePlayer({
           onClose={() => setAccuseTarget(null)}
         />
       )}
+      {myTask && <DelegatedTaskModal task={myTask} session={session} />}
     </>
+  );
+}
+
+/**
+ * Pop-up for a host-delegated mechanic assigned to this player: they pick the rule(s)
+ * and submit, which fires the mechanic. No cancel — the host owns cancelling.
+ */
+function DelegatedTaskModal({
+  task,
+  session,
+}: {
+  task: NonNullable<RouletteView["delegatedTask"]>;
+  session: ReturnType<typeof useSession>;
+}) {
+  const [myCard, setMyCard] = useState<string | null>(null);
+  const [otherCard, setOtherCard] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const title: Record<typeof task.kind, string> = {
+    swap: `Swap a rule with ${task.otherName}`,
+    give: `Give one of your rules to ${task.otherName}`,
+    clone: `Copy one of your rules onto ${task.otherName}`,
+    flip: "Flip one of your rules",
+  };
+  const needsOther = task.kind === "swap";
+  const canSubmit = !!myCard && (!needsOther || !!otherCard);
+
+  async function submit() {
+    if (!canSubmit) return;
+    setErr(null);
+    const res = await session.rouletteSubmitTask(myCard!, needsOther ? otherCard! : undefined);
+    if (!res.ok) setErr(res.message);
+    // On success the task clears server-side and this modal unmounts via the snapshot.
+  }
+
+  return (
+    <div className="roulette-theme roulette-modal-backdrop" role="dialog" aria-modal="true" aria-label="Your task">
+      <div className="roulette-modal">
+        <div className="roulette-accuse-title">{title[task.kind]}</div>
+        {err && <div className="error">{err}</div>}
+
+        <span className="roulette-accuse-hint">Your rule{needsOther ? " to give up" : ""}:</span>
+        {task.myCards.length === 0 ? (
+          <span className="roulette-accuse-hint">You have no rules to use.</span>
+        ) : (
+          <div className="roulette-cards">
+            {task.myCards.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`roulette-card ${c.kind} ${c.isHostRule ? "host-rule" : ""} ${myCard === c.id ? "selected" : ""}`}
+                onClick={() => setMyCard(c.id)}
+              >
+                {c.text}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {needsOther && (
+          <>
+            <span className="roulette-accuse-hint">{task.otherName}'s rule to take:</span>
+            <div className="roulette-cards">
+              {(task.otherCards ?? []).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`roulette-card ${c.kind} ${c.isHostRule ? "host-rule" : ""} ${otherCard === c.id ? "selected" : ""}`}
+                  onClick={() => setOtherCard(c.id)}
+                >
+                  {c.text}
+                </button>
+              ))}
+              {(task.otherCards ?? []).length === 0 && (
+                <span className="roulette-accuse-hint">{task.otherName} has no rules.</span>
+              )}
+            </div>
+          </>
+        )}
+
+        <button className="btn" style={{ marginTop: 10 }} onClick={submit} disabled={!canSubmit}>
+          Confirm
+        </button>
+      </div>
+    </div>
   );
 }
 

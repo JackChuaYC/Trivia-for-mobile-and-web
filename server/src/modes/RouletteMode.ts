@@ -35,6 +35,7 @@ import type {
   RouletteInnerType,
   RouletteEvent,
   RouletteAccusation,
+  RouletteDelegatedTask,
   GameChangingModifierId,
   GoldenRuleView,
   Player,
@@ -103,6 +104,13 @@ export class RouletteMode implements GameMode {
   private static readonly MAX_EVENTS = 40;
   /** Player-submitted accusations awaiting host adjudication. */
   private pendingAccusations: RouletteAccusation[] = [];
+  /** A host-assigned delegated mechanic awaiting the assigned player's choice (one at a time). */
+  private delegatedTask: {
+    id: string;
+    kind: "swap" | "give" | "clone" | "flip";
+    assignedPlayerId: string;
+    otherId?: string; // player id or "host"
+  } | null = null;
 
   // Spin result + animation target (authoritative; clients animate to it).
   private targetRotation = 0;
@@ -302,6 +310,100 @@ export class RouletteMode implements GameMode {
         (valid ? `VALID (${acc.accuserName} +1, ${acc.accusedName} -1)` : `FALSE (${acc.accuserName} -1)`)
     );
     return { ok: true, accuserId: acc.accuserId, accusedId: acc.accusedId, accuserDelta, accusedDelta };
+  }
+
+  // ---- Delegated mechanics (host assigns; the player chooses the rules) ----
+
+  /** Is there a delegated task already in flight? (one at a time) */
+  hasDelegatedTask(): boolean {
+    return this.delegatedTask !== null;
+  }
+
+  /**
+   * Host assigns a delegated mechanic. `assignedPlayerId` is the player who will pick
+   * the rule(s) on their phone; `otherId` is the counterparty holder (player id or
+   * "host"), required for swap/give/clone. Validation of ids is done by the caller.
+   */
+  assignTask(
+    kind: "swap" | "give" | "clone" | "flip",
+    assignedPlayerId: string,
+    otherId?: string
+  ): { ok: boolean; message?: string } {
+    if (this.delegatedTask) return { ok: false, message: "A delegated task is already in progress." };
+    if (kind !== "flip" && !otherId) return { ok: false, message: "Pick the other player." };
+    if (kind !== "flip" && otherId === assignedPlayerId) {
+      return { ok: false, message: "Pick two different participants." };
+    }
+    this.delegatedTask = { id: crypto.randomUUID(), kind, assignedPlayerId, otherId };
+    return { ok: true };
+  }
+
+  /** Host cancels the in-flight delegated task. */
+  cancelTask(): void {
+    this.delegatedTask = null;
+  }
+
+  /** Cards for a holder ref used by delegated tasks ("host" or a player id). */
+  private holderCardsById(id: string): RouletteCard[] {
+    return id === "host" ? this.mech.hostCards : this.cardsFor(id);
+  }
+
+  private holderRefFor(id: string): HolderRef {
+    return id === "host" ? { kind: "host" } : { kind: "player", id };
+  }
+
+  /**
+   * The assigned player submits their rule choice(s), completing the task. `myCardId`
+   * is a card on the assigned player; `otherCardId` is required only for swap (a card
+   * on the other holder). Runs the matching reducer and clears the task.
+   */
+  submitTask(
+    playerId: string,
+    myCardId: string,
+    otherCardId?: string
+  ): { ok: boolean; message?: string } {
+    const task = this.delegatedTask;
+    if (!task) return { ok: false, message: "No task to complete." };
+    if (task.assignedPlayerId !== playerId) return { ok: false, message: "This task isn't yours." };
+    const me = this.holderRefFor(playerId);
+    let res: { ok: boolean; message?: string };
+    switch (task.kind) {
+      case "flip":
+        res = this.flip(me, myCardId);
+        break;
+      case "give":
+        res = this.transferCard(me, this.holderRefFor(task.otherId!), myCardId);
+        break;
+      case "clone":
+        res = this.clone(me, myCardId, this.holderRefFor(task.otherId!));
+        break;
+      case "swap":
+        if (!otherCardId) return { ok: false, message: "Pick a card from the other player too." };
+        res = this.swap(me, myCardId, this.holderRefFor(task.otherId!), otherCardId);
+        break;
+      default:
+        return { ok: false, message: "Unknown task." };
+    }
+    if (res.ok) this.delegatedTask = null;
+    return res;
+  }
+
+  /** Build the public view of the delegated task (with name + card snapshots), or null. */
+  private delegatedTaskView(players: Player[]): RouletteDelegatedTask | null {
+    const t = this.delegatedTask;
+    if (!t) return null;
+    const nameOf = (id: string) =>
+      id === "host" ? this.hostName : players.find((p) => p.id === id)?.name ?? "—";
+    return {
+      id: t.id,
+      kind: t.kind,
+      assignedPlayerId: t.assignedPlayerId,
+      assignedPlayerName: nameOf(t.assignedPlayerId),
+      otherId: t.otherId,
+      otherName: t.otherId ? nameOf(t.otherId) : undefined,
+      myCards: this.holderCardsById(t.assignedPlayerId),
+      otherCards: t.kind === "swap" && t.otherId ? this.holderCardsById(t.otherId) : undefined,
+    };
   }
 
   // ---- Spin (server-authoritative) ----
@@ -519,6 +621,9 @@ export class RouletteMode implements GameMode {
       // The activity log + accusation queue are host-only details.
       events: isHost ? this.events : [],
       pendingAccusations: isHost ? this.pendingAccusations : [],
+      // The delegated task is public (card texts aren't secret); the assigned player's
+      // phone acts on it, the host sees its status.
+      delegatedTask: this.delegatedTaskView(players),
     };
   }
 }

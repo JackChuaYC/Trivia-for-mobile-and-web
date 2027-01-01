@@ -234,6 +234,20 @@ export function useSession() {
       emitAck("host:roulette:resolveAccusation", { hostToken, accusationId, valid }),
     []
   );
+  const rouletteAssignTask = useCallback(
+    (hostToken: string, kind: "swap" | "give" | "clone" | "flip", assignedPlayerId: string, otherId?: string) =>
+      emitAck("host:roulette:assignTask", { hostToken, kind, assignedPlayerId, otherId }),
+    []
+  );
+  const rouletteCancelTask = useCallback(
+    (hostToken: string) => emitAck("host:roulette:cancelTask", { hostToken }),
+    []
+  );
+  const rouletteSubmitTask = useCallback(
+    (myCardId: string, otherCardId?: string) =>
+      emitAck("player:roulette:submitTask", { myCardId, otherCardId }),
+    []
+  );
   const rouletteLeft = useCallback(
     (hostToken: string, picks: Record<string, string | null>) =>
       emitAck("host:roulette:left", { hostToken, picks }),
@@ -324,6 +338,9 @@ export function useSession() {
     rouletteHostSpin,
     rouletteAccuse,
     rouletteResolveAccusation,
+    rouletteAssignTask,
+    rouletteCancelTask,
+    rouletteSubmitTask,
     rouletteLeft,
     rouletteClone,
     rouletteFlip,

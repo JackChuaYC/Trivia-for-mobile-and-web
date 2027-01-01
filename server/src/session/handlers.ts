@@ -610,6 +610,45 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     broadcast(io, session);
   });
 
+  // ---- RuLEEtte: host delegates a mechanic to a player ----
+  socket.on("host:roulette:assignTask", ({ hostToken, kind, assignedPlayerId, otherId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    if (!session.getPlayer(assignedPlayerId)) { ack({ ok: false, message: "Assigned player not found" }); return; }
+    if (kind !== "flip" && otherId && otherId !== "host" && !session.getPlayer(otherId)) {
+      ack({ ok: false, message: "Other player not found" }); return;
+    }
+    const res = mode.assignTask(kind, assignedPlayerId, otherId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot assign" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host cancels the delegated task ----
+  socket.on("host:roulette:cancelTask", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    mode.cancelTask();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: the assigned player completes the delegated task ----
+  socket.on("player:roulette:submitTask", ({ myCardId, otherCardId }, ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const res = mode.submitTask(socket.data.playerId!, myCardId, otherCardId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot complete task" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
   // ---- RuLEEtte: LEFT (pass one card left per player) ----
   socket.on("host:roulette:left", ({ hostToken, picks }, ack) => {
     const session = requireHostSession(socket, hostToken, ack);

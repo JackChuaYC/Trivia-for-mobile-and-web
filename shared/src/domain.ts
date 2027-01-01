@@ -119,6 +119,29 @@ export interface RouletteAccusation {
   ruleText: string;
 }
 
+/**
+ * A host-assigned "delegated mechanic" task: the host picks the mechanic + participants,
+ * and the assigned PLAYER chooses the actual rule(s) on their phone, then it fires.
+ *  - flip:  the assigned player picks one of THEIR OWN rules to flip.
+ *  - give:  the assigned player (giver) picks one of their rules to give to `other`.
+ *  - clone: the assigned player (source) picks one of their rules to clone onto `other`.
+ *  - swap:  the assigned player (swapper) picks one of their rules AND one of `other`'s.
+ */
+export interface RouletteDelegatedTask {
+  id: string;
+  kind: "swap" | "give" | "clone" | "flip";
+  /** The player who chooses on their phone. */
+  assignedPlayerId: string;
+  assignedPlayerName: string;
+  /** The counterparty holder (a player or the host seat). Absent for flip. */
+  otherId?: string;
+  otherName?: string;
+  /** Snapshot of the assigned player's cards (for their picker). */
+  myCards: RouletteCard[];
+  /** Snapshot of the other holder's cards (swap only — the player picks one of these). */
+  otherCards?: RouletteCard[];
+}
+
 /** A logged event in the RuLEEtte history (spins, modifiers, accusations). */
 export interface RouletteEvent {
   id: string;
@@ -207,6 +230,9 @@ export interface RouletteView {
   events: RouletteEvent[];
   /** Player-submitted accusations awaiting host adjudication. Host-only. */
   pendingAccusations: RouletteAccusation[];
+  /** A host-assigned delegated mechanic awaiting the assigned player's choice, or null.
+   *  Visible to all (card texts aren't secret); the assigned player's phone acts on it. */
+  delegatedTask: RouletteDelegatedTask | null;
 }
 
 /** Media/content type of a question. Verbal answers are judged by the host for all of these. */
