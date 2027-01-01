@@ -160,8 +160,9 @@
   top: 50%;
   left: 0;
   /* center sits near the left edge → right half visible */
-  transform: translate(-52%, -50%);
-  width: min(78vh, 560px);
+  transform: translate(-50%, -50%);
+  /* Fill the available stage height; grow with the viewport. */
+  width: min(96vh, 860px);
   aspect-ratio: 1;
 }
 .roulette-wheel-svg {
@@ -177,8 +178,9 @@
 .roulette-pointer {
   position: absolute;
   top: 50%;
-  /* sits just right of the wheel's right edge */
-  left: calc(min(78vh, 560px) * 0.48);
+  /* sits just inside the wheel's visible right edge (wheel center is at the area's
+     left edge, so the right edge is at width/2). Matches the holder width above. */
+  left: calc(min(96vh, 860px) * 0.47);
   transform: translateY(-50%);
   width: 0; height: 0;
   border-top: 22px solid transparent;
