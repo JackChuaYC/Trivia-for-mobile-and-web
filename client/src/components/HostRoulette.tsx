@@ -118,11 +118,9 @@ export function HostRoulette({
         })}
       </div>
 
-      {/* Host seat: self-naming + cards (the host holds rules too, but earns no score). */}
+      {/* Host seat: cards + spin-as-contestant (the host holds rules, earns no score).
+          Naming + Golden Rule are set pre-start and tucked into "Game settings" below. */}
       <HostSeat session={session} game={game} hostToken={hostToken} />
-
-      {/* Golden Rule. */}
-      <GoldenRule session={session} game={game} hostToken={hostToken} />
 
       {/* Game End toggle. */}
       {!gameOver && (
@@ -148,6 +146,44 @@ export function HostRoulette({
 
       {/* Mechanics. */}
       <Mechanics session={session} game={game} players={players} hostToken={hostToken} setError={setError} />
+
+      {/* Game settings (host name + Golden Rule) — usually set pre-start, so collapsed
+          here to keep the live panel uncluttered. */}
+      <details style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+        <summary className="muted" style={{ cursor: "pointer" }}>Game settings (name · Golden Rule)</summary>
+        <div className="stack" style={{ marginTop: 8 }}>
+          <HostNameField session={session} game={game} hostToken={hostToken} />
+          <GoldenRule session={session} game={game} hostToken={hostToken} />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+/** The host's name input (shared by the pre-start panel and the in-game spoiler). */
+function HostNameField({
+  session,
+  game,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: RouletteView;
+  hostToken: string;
+}) {
+  const [name, setName] = useState(game.hostName);
+  const dirty = name.trim() !== game.hostName && name.trim().length > 0;
+  const save = () => { if (dirty) void session.rouletteSetHostName(hostToken, name.trim()); };
+  return (
+    <div className="row-wrap">
+      <label style={{ margin: 0 }}>Host name</label>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") save(); }}
+        placeholder="Host"
+        style={{ width: "auto" }}
+      />
+      <button className="btn small" onClick={save} disabled={!dirty}>Save name</button>
     </div>
   );
 }
@@ -186,32 +222,53 @@ function HostSeat({
   game: RouletteView;
   hostToken: string;
 }) {
-  const [name, setName] = useState(game.hostName);
-  const dirty = name.trim() !== game.hostName && name.trim().length > 0;
+  const [err, setErr] = useState<string | null>(null);
+  const gameOver = game.phase === "gameover";
 
-  async function save() {
-    if (!dirty) return;
-    await session.rouletteSetHostName(hostToken, name.trim());
+  async function spin() {
+    if (!confirm(`Spin the wheel as ${game.hostName}? You'll pick up whatever rule it lands on.`)) return;
+    setErr(null);
+    const r = await session.rouletteHostSpin(hostToken);
+    if (!r.ok) setErr(r.message);
   }
 
   return (
     <div className="list-item">
       <div className="row-wrap" style={{ alignItems: "center" }}>
-        <span style={{ fontWeight: 600 }}>Host seat</span>
-        <span className="muted" style={{ fontSize: "0.8rem" }}>(holds rules, earns no score)</span>
+        <span style={{ fontWeight: 600 }}>{game.hostName} (you)</span>
+        <span className="muted" style={{ fontSize: "0.8rem" }}>host — holds rules, earns no score</span>
+        <div className="spacer" />
+        <button className="btn small" onClick={spin} disabled={gameOver}>Spin as contestant</button>
       </div>
-      <div className="row-wrap" style={{ marginTop: 6 }}>
-        <label style={{ margin: 0 }}>Your name</label>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") save(); }}
-          placeholder="Host"
-          style={{ width: "auto" }}
-        />
-        <button className="btn small" onClick={save} disabled={!dirty}>Save name</button>
-      </div>
+      {err && <div className="error">{err}</div>}
       <CardStrip cards={game.hostCards} />
+    </div>
+  );
+}
+
+/**
+ * Pre-start setup shown in the lobby while players join: the host can set their name
+ * and the Golden Rule up front so the game starts smoothly. (Requires the RuLEEtte
+ * mode to already be loaded, which it is once the host picks RuLEEtte.)
+ */
+export function RoulettePrestart({
+  session,
+  game,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: RouletteView;
+  hostToken: string;
+}) {
+  return (
+    <div className="card stack">
+      <h2 style={{ margin: 0 }}>RuLEEtte setup</h2>
+      <p className="muted" style={{ fontSize: "0.85rem" }}>
+        Set your name and the Golden Rule now while players join. The wheel is loaded
+        ({game.slots.length} positions). Press “Start game” above when everyone's in.
+      </p>
+      <HostNameField session={session} game={game} hostToken={hostToken} />
+      <GoldenRule session={session} game={game} hostToken={hostToken} />
     </div>
   );
 }

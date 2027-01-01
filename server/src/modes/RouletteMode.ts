@@ -204,13 +204,32 @@ export class RouletteMode implements GameMode {
    * applies the onion lifecycle, computes the animation rotation, and returns the result.
    * The caller (session) checks that playerId === activePlayerId before calling.
    */
-  spin(playerId: string): {
+  spin(playerId: string) {
+    return this.resolveSpin({ kind: "player", id: playerId }, playerId);
+  }
+
+  /** The host spins as a contestant — rules attach to the host seat (no score). */
+  hostSpin() {
+    return this.resolveSpin({ kind: "host" }, null);
+  }
+
+  /** Cards collected by a spin go to the spinner's holder (a player or the host seat). */
+  private attach(holder: HolderRef, card: RouletteCard): void {
+    if (holder.kind === "host") this.mech.hostCards.push(card);
+    else if (holder.kind === "player") this.cardsFor(holder.id).push(card);
+  }
+
+  private resolveSpin(
+    spinner: HolderRef,
+    resultPlayerId: string | null
+  ): {
     ok: boolean;
     message?: string;
     slotIndex: number;
     targetRotation: number;
     spinNonce: number;
   } {
+    const playerId = resultPlayerId;
     if (this.phase === "gameover") {
       return { ok: false, message: "Game is over", slotIndex: 0, targetRotation: this.targetRotation, spinNonce: this.spinNonce };
     }
@@ -238,14 +257,14 @@ export class RouletteMode implements GameMode {
         card.text = card.flipText;
         card.isFlipped = true;
       }
-      this.cardsFor(playerId).push(card);
+      this.attach(spinner, card);
       landing.state = "ruleTaken";
       this.phase = "revealed";
       result = { slotIndex: landing.index, kind: "rule", text: landing.rule, playerId };
     } else if (landing.state === "ruleTaken") {
       // 2nd landing: inner triggers.
       if (landing.innerType === "modifier") {
-        this.cardsFor(playerId).push(makeCard(landing.innerText, "modifier"));
+        this.attach(spinner, makeCard(landing.innerText, "modifier"));
       }
       landing.state = "spent";
       this.phase = "revealed";

@@ -259,6 +259,12 @@ export interface ClientToServerEvents {
     ack: (res: Ack) => void
   ) => void;
 
+  /** Host spins the wheel as a contestant — rules attach to the host seat. */
+  "host:roulette:spin": (
+    payload: { hostToken: string },
+    ack: (res: Ack<{ slotIndex: number; targetRotation: number; spinNonce: number }>) => void
+  ) => void;
+
   // ---- Game-changing modifiers (host-triggered; engine executes) ----
 
   /** LEFT: each player passes one chosen card to the player on their left.

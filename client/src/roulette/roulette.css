@@ -360,11 +360,10 @@
   color: var(--r-ink);
   box-shadow: var(--r-shadow-lg);
 }
-/* The host's seat — visually distinct from contestants (deeper tone, dashed top). */
+/* The host's seat — visually distinct from contestants (deeper tone). */
 .roulette-nameplate.host {
   background: var(--r-teal-deep);
   color: var(--r-white);
-  border-top: 4px double var(--r-cream);
 }
 .roulette-host-tag {
   margin-left: auto;
