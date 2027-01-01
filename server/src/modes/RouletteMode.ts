@@ -138,9 +138,26 @@ export class RouletteMode implements GameMode {
     if (this.phase === "gameover") {
       return { ok: false, message: "Game is over", slotIndex: 0, targetRotation: this.targetRotation, spinNonce: this.spinNonce };
     }
-    // Uniform draw across ALL slots, the whole game. The Game End core only matters on
-    // a spent slot, and only when the host has armed it (handled below).
-    const landing = this.slots[crypto.randomInt(this.slots.length)];
+
+    // Probability model:
+    //  - Game End NOT armed: a spent position (its Game End core is exposed) has
+    //    probability 0; the draw is uniform over the remaining positions.
+    //  - Game End armed: uniform over ALL positions (spent ones can end the game).
+    // A "spent" position is one whose Game End core is exposed. If every position is
+    // spent while Game End is off, there's nothing left to reach until the host arms it.
+    const pool = this.gameEndArmed
+      ? this.slots
+      : this.slots.filter((s) => s.state !== "spent");
+    if (pool.length === 0) {
+      return {
+        ok: false,
+        message: "Every position is used up — arm Game End to continue.",
+        slotIndex: 0,
+        targetRotation: this.targetRotation,
+        spinNonce: this.spinNonce,
+      };
+    }
+    const landing = pool[crypto.randomInt(pool.length)];
 
     // Apply onion lifecycle + build the result.
     let result: RouletteResult;
@@ -168,18 +185,29 @@ export class RouletteMode implements GameMode {
       this.phase = "gameover";
       result = { slotIndex: landing.index, kind: "end", text: "GAME END", playerId };
     } else {
-      // spent but Game End not armed: a dud — still show where it landed.
+      // spent but Game End not armed. Unreachable in normal play — when Game End is off
+      // the draw pool excludes spent positions — but kept as a defensive fallback so a
+      // landing is always resolved. Treated as a dud.
       this.phase = "revealed";
       result = { slotIndex: landing.index, kind: "prompt", text: "Already used — spin again", playerId };
     }
 
-    // Compute the animation rotation: whole turns + align the landing slot to the
-    // 3 o'clock pointer (90deg), matching the stage's pointerAngle.
+    // Compute the animation rotation. The wheel must (a) always spin FORWARD by several
+    // whole turns and (b) come to rest with the landing wedge under the 3 o'clock
+    // pointer (pointerAngle 90), matching the stage. We derive the absolute resting
+    // angle for this index, then step forward from the current rotation to the next
+    // occurrence of that angle plus a fixed number of full turns — so consecutive spins
+    // visibly advance to DIFFERENT positions instead of collapsing onto the same spot.
     const n = this.slots.length;
     const wedge = 360 / n;
-    const resting = 90 - (landing.index + 0.5) * wedge;
-    const base = Math.ceil(this.targetRotation / 360) * 360;
-    this.targetRotation = base + 5 * 360 + resting;
+    // Resting angle in [0, 360): where the wheel must end up (mod 360) for this index.
+    const restingMod = (((90 - (landing.index + 0.5) * wedge) % 360) + 360) % 360;
+    const currentMod = ((this.targetRotation % 360) + 360) % 360;
+    // Forward distance (>0) from the current angle to the target resting angle.
+    let forward = restingMod - currentMod;
+    if (forward <= 0) forward += 360;
+    const TURNS = 5;
+    this.targetRotation = this.targetRotation + TURNS * 360 + forward;
     this.spinNonce += 1;
     this.result = result;
     // Lock the wheel after a spin (host must unlock the next player).
