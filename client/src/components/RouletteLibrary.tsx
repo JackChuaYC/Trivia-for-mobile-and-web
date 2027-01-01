@@ -79,29 +79,37 @@ export function RouletteLibrary() {
               placeholder="e.g. You must speak in rhyme"
             />
           </div>
-          <div className="row">
-            <div style={{ width: 160 }}>
-              <label htmlFor="r-inner-type">Inner layer</label>
-              <select
-                id="r-inner-type"
-                value={innerType}
-                onChange={(e) => setInnerType(e.target.value as RouletteInnerType)}
+          <div>
+            <label>Inner layer</label>
+            <div className="row" role="group" aria-label="Inner layer type">
+              <button
+                type="button"
+                className={`btn ${innerType === "prompt" ? "" : "secondary"}`}
+                aria-pressed={innerType === "prompt"}
+                onClick={() => setInnerType("prompt")}
               >
-                <option value="prompt">Prompt</option>
-                <option value="modifier">Modifier</option>
-              </select>
+                Prompt
+              </button>
+              <button
+                type="button"
+                className={`btn ${innerType === "modifier" ? "" : "secondary"}`}
+                aria-pressed={innerType === "modifier"}
+                onClick={() => setInnerType("modifier")}
+              >
+                Modifier
+              </button>
             </div>
-            <div style={{ flex: 1 }}>
-              <label htmlFor="r-inner-text">
-                {innerType === "prompt" ? "Prompt (a one-off task)" : "Modifier (adverb/adjective)"}
-              </label>
-              <input
-                id="r-inner-text"
-                value={innerText}
-                onChange={(e) => setInnerText(e.target.value)}
-                placeholder={innerType === "prompt" ? "e.g. Do your best robot dance" : "e.g. loudly"}
-              />
-            </div>
+          </div>
+          <div>
+            <label htmlFor="r-inner-text">
+              {innerType === "prompt" ? "Prompt (a one-off task)" : "Modifier (adverb/adjective)"}
+            </label>
+            <input
+              id="r-inner-text"
+              value={innerText}
+              onChange={(e) => setInnerText(e.target.value)}
+              placeholder={innerType === "prompt" ? "e.g. Do your best robot dance" : "e.g. loudly"}
+            />
           </div>
           <button className="btn" type="submit" disabled={!rule.trim() || !innerText.trim()}>
             Add position
