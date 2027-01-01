@@ -9,7 +9,7 @@
  * Phase 3 covers session lifecycle + lobby. Buzzer/gameplay events come in Phase 4+.
  */
 
-import type { Player, Team, JackpardyView } from "./domain.js";
+import type { Player, Team, JackpardyView, RouletteView } from "./domain.js";
 
 /**
  * Buzzer phase:
@@ -41,8 +41,8 @@ export interface SessionSnapshot {
   /** current buzzer state. */
   buzzer: BuzzerState;
   /** Live game view when a game mode is active (null in the lobby / no mode loaded).
-   *  The host's snapshot includes the active clue's answer; others' do not. */
-  game: JackpardyView | null;
+   *  Discriminated by `mode`. The host's view may include secrets others' do not. */
+  game: JackpardyView | RouletteView | null;
   /** true once the host has ended the game — clients show the final scoreboard. */
   gameOver: boolean;
   /** Which scoreboard the host is showing; the board display mirrors it. */
@@ -219,6 +219,41 @@ export interface ClientToServerEvents {
   "host:judge": (
     payload: { hostToken: string; playerId: string; correct: boolean; amount?: number },
     ack: (res: Ack) => void
+  ) => void;
+
+  // ---- RuLEEtte (game mode 2) ----
+
+  /** Host loads the authored positions onto the wheel and starts a RuLEEtte game. */
+  "host:roulette:start": (
+    payload: { hostToken: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host unlocks the wheel for one player (or locks all with playerId = null). */
+  "host:roulette:unlock": (
+    payload: { hostToken: string; playerId: string | null },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host arms/disarms the game-end slot (0% -> reachable at 1/N). */
+  "host:roulette:armGameEnd": (
+    payload: { hostToken: string; armed: boolean },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /** Host transfers a rule card from one player to another. */
+  "host:roulette:transferCard": (
+    payload: { hostToken: string; fromPlayerId: string; toPlayerId: string; cardId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /**
+   * The unlocked player spins. The SERVER decides the landing slot and resolves the
+   * onion (rule attach / inner trigger / game-end); the ack returns the target
+   * rotation + nonce so this client animates, and a snapshot broadcasts to everyone.
+   */
+  "player:roulette:spin": (
+    ack: (res: Ack<{ slotIndex: number; targetRotation: number; spinNonce: number }>) => void
   ) => void;
 }
 

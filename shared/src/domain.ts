@@ -20,6 +20,83 @@ export interface RoulettePosition {
   updatedAt: string;
 }
 
+/**
+ * Live RuLEEtte game state (ephemeral, in the running session — not the DB).
+ */
+
+/** A wheel position's lifecycle state (shared/global — the position remembers). */
+export type RoulettePositionState = "fresh" | "ruleTaken" | "spent";
+
+/** One live wheel slot. The special game-end slot has isGameEnd = true. */
+export interface RouletteSlot {
+  /** index on the wheel (0-based), also the visual segment order. */
+  index: number;
+  /** null for the game-end slot. */
+  positionId: string | null;
+  isGameEnd: boolean;
+  state: RoulettePositionState;
+  /** Label to show on the wheel segment (short). */
+  label: string;
+  /** Segment category for coloring: "rule" once fresh, then its inner kind; "end". */
+  kind: "rule" | "prompt" | "modifier" | "end";
+  /** Outer rule text — shown once revealed (state !== "fresh") or always to host. */
+  rule?: string;
+  /** Inner text — shown once the rule is taken (or to host). */
+  innerText?: string;
+  innerType?: RouletteInnerType;
+}
+
+/** A card attached to a player (a rule or a modifier they've accumulated). */
+export interface RouletteCard {
+  id: string;
+  text: string;
+  kind: "rule" | "modifier";
+}
+
+/** A player as shown on the RuLEEtte stage (cards + turn/lock state). */
+export interface RoulettePlayerView {
+  id: string;
+  name: string;
+  /** true if it's this player's turn to spin (host unlocked them). */
+  canSpin: boolean;
+  cards: RouletteCard[];
+}
+
+/** The outcome of the most recent spin, for the center result plaque. */
+export interface RouletteResult {
+  slotIndex: number;
+  kind: "rule" | "prompt" | "modifier" | "end";
+  /** Headline text to show (the rule taken, the inner triggered, or "GAME END"). */
+  text: string;
+  /** the player the result applied to (who spun), if any. */
+  playerId: string | null;
+}
+
+/** Live RuLEEtte view carried in the session snapshot when a RuLEEtte game is active. */
+export interface RouletteView {
+  mode: "roulette";
+  /**
+   * Phase:
+   *  - "ready":   waiting for the host to unlock a player / a spin
+   *  - "spinning":a spin is in flight (clients animate to targetRotation)
+   *  - "revealed":the spin landed; result shown
+   *  - "gameover":game-end landed
+   */
+  phase: "ready" | "spinning" | "revealed" | "gameover";
+  slots: RouletteSlot[];
+  players: RoulettePlayerView[];
+  /** The player currently permitted to spin (host-unlocked), or null if locked. */
+  activePlayerId: string | null;
+  /** Authoritative target rotation (deg) for the current/last spin; clients animate to it. */
+  targetRotation: number;
+  /** Increments each spin so clients can detect a fresh spin to animate. */
+  spinNonce: number;
+  /** The landed result (present from "revealed"/"gameover"). */
+  result: RouletteResult | null;
+  /** Whether the game-end slot is reachable (host armed it). Host-only detail. */
+  gameEndArmed?: boolean;
+}
+
 /** Media/content type of a question. Verbal answers are judged by the host for all of these. */
 export type QuestionType = "text" | "image" | "audio" | "video";
 

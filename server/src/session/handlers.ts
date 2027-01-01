@@ -20,6 +20,7 @@ import { sessionStore } from "./SessionStore.js";
 import type { GameSession } from "./GameSession.js";
 import { prisma } from "../db.js";
 import { JackpardyMode, type FinalQuestionInput } from "../modes/JackpardyMode.js";
+import { RouletteMode } from "../modes/RouletteMode.js";
 import type { JackpardyBoard } from "@jackpardy/shared";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -466,6 +467,88 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     broadcast(io, session);
   });
 
+  // ---- RuLEEtte: host starts the game (loads authored positions onto the wheel) ----
+  socket.on("host:roulette:start", async ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const positions = await prisma.roulettePosition.findMany({
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+    });
+    if (positions.length === 0) {
+      ack({ ok: false, message: "No RuLEEtte positions authored yet" });
+      return;
+    }
+    session.mode = new RouletteMode(
+      positions.map((p) => ({
+        id: p.id,
+        rule: p.rule,
+        innerType: p.innerType as "prompt" | "modifier",
+        innerText: p.innerText,
+        order: p.order,
+        createdAt: p.createdAt.toISOString(),
+        updatedAt: p.updatedAt.toISOString(),
+      }))
+    );
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host unlocks one player to spin (or locks all with null) ----
+  socket.on("host:roulette:unlock", ({ hostToken, playerId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    if (playerId !== null && !session.getPlayer(playerId)) {
+      ack({ ok: false, message: "Player not found" });
+      return;
+    }
+    mode.unlock(playerId);
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host arms/disarms the game-end slot ----
+  socket.on("host:roulette:armGameEnd", ({ hostToken, armed }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    mode.armGameEnd(!!armed);
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host transfers a rule card between players ----
+  socket.on("host:roulette:transferCard", ({ hostToken, fromPlayerId, toPlayerId, cardId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const res = mode.transferCard(fromPlayerId, toPlayerId, cardId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Transfer failed" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: the unlocked player spins (server decides the landing) ----
+  socket.on("player:roulette:spin", (ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const playerId = socket.data.playerId!;
+    // Only the host-unlocked player may spin (server-enforced turn gating).
+    if (!mode.isActivePlayer(playerId)) {
+      ack({ ok: false, message: "It's not your turn to spin" });
+      return;
+    }
+    const res = mode.spin(playerId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot spin" }); return; }
+    ack({ ok: true, slotIndex: res.slotIndex, targetRotation: res.targetRotation, spinNonce: res.spinNonce });
+    broadcast(io, session);
+  });
+
   // ---- Disconnect: keep seats, drop host presence ----
   socket.on("disconnect", () => {
     const roomCode = socket.data.roomCode;
@@ -504,6 +587,11 @@ function requireHostSession(
 /** Narrow the session's mode to JackpardyMode, or null if no Jackpardy game is active. */
 function jackpardyMode(session: GameSession): JackpardyMode | null {
   return session.mode instanceof JackpardyMode ? session.mode : null;
+}
+
+/** Narrow the session's mode to RouletteMode, or null if no RuLEEtte game is active. */
+function rouletteMode(session: GameSession): RouletteMode | null {
+  return session.mode instanceof RouletteMode ? session.mode : null;
 }
 
 /** Load a board from the DB and map it to the shared JackpardyBoard shape. */
