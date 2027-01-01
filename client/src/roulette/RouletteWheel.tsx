@@ -32,11 +32,17 @@ function pointOnCircle(cx: number, cy: number, r: number, angleDeg: number) {
   return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
 }
 
-/** Resting rotation (degrees) that puts wedge `index` under the top pointer. */
-export function rotationForIndex(index: number, count: number): number {
+/**
+ * Resting rotation (degrees) that puts wedge `index` under the pointer.
+ * `pointerAngle` is where the fixed pointer sits, measured clockwise from the top
+ * (0 = 12 o'clock, 90 = 3 o'clock). For the horizontal stage the wheel is clipped on
+ * the left and the pointer is at 3 o'clock, so pass pointerAngle = 90.
+ */
+export function rotationForIndex(index: number, count: number, pointerAngle = 0): number {
   const wedge = 360 / count;
-  // Negative to rotate the wedge center up to the pointer at the top.
-  return -((index + 0.5) * wedge);
+  const center = (index + 0.5) * wedge; // wedge center, clockwise from top
+  // Rotate so the wedge center lands on the pointer angle.
+  return pointerAngle - center;
 }
 
 export function RouletteWheel({

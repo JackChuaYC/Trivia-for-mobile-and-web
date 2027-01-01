@@ -32,22 +32,34 @@
   font-family: var(--r-font);
 }
 
-/* ---- Stage background: vibrant purple base + large decorative geometry behind content ---- */
+/* ---- Stage: fixed-height 16:9 broadcast layout, NO scroll on a big screen ----
+   Title across the top; below it a 3-column row: WHEEL (clipped off the left edge,
+   3 o'clock pointer) | PROMPT (center) | PLAYERS (right). */
 .roulette-stage {
   position: relative;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--r-bg);
-  padding: clamp(12px, 3vw, 40px);
-  padding: max(clamp(12px, 3vw, 40px), env(safe-area-inset-top))
-           max(clamp(12px, 3vw, 40px), env(safe-area-inset-right))
-           max(clamp(12px, 3vw, 40px), env(safe-area-inset-bottom))
-           max(clamp(12px, 3vw, 40px), env(safe-area-inset-left));
+  padding: clamp(10px, 2vh, 24px) clamp(12px, 2vw, 32px);
+  padding-top: max(clamp(10px, 2vh, 24px), env(safe-area-inset-top));
+  padding-bottom: max(clamp(10px, 2vh, 24px), env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: clamp(12px, 2vh, 28px);
+  gap: clamp(8px, 1.5vh, 20px);
 }
+/* The 3-column content row fills the remaining height. */
+.roulette-stage-row {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 2vw, 32px);
+}
+.roulette-stage-header { flex: none; display: flex; justify-content: center; }
 /* Decorative rays + circles sit BEHIND content (pseudo-elements, no text underneath). */
 .roulette-stage::before {
   content: "";
@@ -134,13 +146,23 @@
 }
 .roulette-theme :focus-visible { outline: 3px solid var(--r-white); outline-offset: 4px; }
 
-/* ---- The wheel ---- */
+/* ---- The wheel: lives in the LEFT column, clipped off the left edge so only its
+   RIGHT half shows; the fixed pointer is at 3 o'clock pointing inward (left). ---- */
 .roulette-wheel-area {
   position: relative;
-  width: min(88vw, 520px);
+  height: 100%;
+  overflow: visible;
+}
+/* Oversized wheel, its center pushed left of the column so the left half runs off
+   the viewport edge. Vertically centered. */
+.roulette-wheel-holder {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  /* center sits near the left edge → right half visible */
+  transform: translate(-52%, -50%);
+  width: min(78vh, 560px);
   aspect-ratio: 1;
-  display: grid;
-  place-items: center;
 }
 .roulette-wheel-svg {
   width: 100%;
@@ -150,32 +172,27 @@
   transition: transform 4s var(--r-ease-stage);
 }
 .roulette-wheel-svg.reduced { transition: transform 0.01ms; }
-/* Fixed triangular pointer at 12 o'clock, above the wheel. */
+/* Fixed triangular pointer at 3 o'clock (right edge of the visible half), pointing
+   LEFT into the wheel. */
 .roulette-pointer {
   position: absolute;
-  top: -2px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 50%;
+  /* sits just right of the wheel's right edge */
+  left: calc(min(78vh, 560px) * 0.48);
+  transform: translateY(-50%);
   width: 0; height: 0;
-  border-left: 22px solid transparent;
-  border-right: 22px solid transparent;
-  border-top: 40px solid var(--r-yellow);
-  filter: drop-shadow(0 3px 0 var(--r-ink));
+  border-top: 22px solid transparent;
+  border-bottom: 22px solid transparent;
+  border-right: 40px solid var(--r-yellow);
+  filter: drop-shadow(3px 0 0 var(--r-ink));
   z-index: 3;
 }
-.roulette-pointer::after {
-  content: "";
-  position: absolute;
-  left: -22px; top: -40px;
-  width: 0; height: 0;
-  border-left: 22px solid transparent;
-  border-right: 22px solid transparent;
-  border-top: 40px solid transparent;
-}
-/* Central hub */
+/* Central hub (sits at the wheel center, partly off-screen) */
 .roulette-hub {
   position: absolute;
-  width: 18%; height: 18%;
+  top: 50%; left: 0;
+  transform: translate(-50%, -50%);
+  width: 14%; aspect-ratio: 1;
   border-radius: 50%;
   background: var(--r-cream);
   border: var(--r-outline);
@@ -187,11 +204,29 @@
   z-index: 2;
 }
 
-/* ---- Result plaque ---- */
-.roulette-result {
-  width: min(92vw, 720px);
+/* ---- Center column: current prompt + spin control ---- */
+.roulette-center {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2.5vh, 28px);
   text-align: center;
-  padding: 0.6em 1em;
+}
+.roulette-prompt-label {
+  font-family: var(--r-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--r-cream);
+  font-size: clamp(0.9rem, 1.4vw, 1.2rem);
+}
+.roulette-result {
+  width: 100%;
+  max-width: 560px;
+  text-align: center;
+  padding: 0.7em 0.9em;
   background: var(--r-cream);
   color: var(--r-ink);
   border: var(--r-outline);
@@ -199,24 +234,41 @@
   box-shadow: var(--r-shadow-lg);
   font-family: var(--r-display);
   font-weight: 900;
-  font-size: clamp(1.4rem, 3.4vw, 2.6rem);
+  font-size: clamp(1.6rem, 3vw, 3rem);
+  line-height: 1.05;
   animation: r-pop 420ms var(--r-ease-pop);
+}
+/* Placeholder prompt box before/while spinning (keeps the center from collapsing). */
+.roulette-prompt-empty {
+  width: 100%;
+  max-width: 560px;
+  min-height: 140px;
+  display: grid;
+  place-items: center;
+  padding: 0.7em 0.9em;
+  background: rgba(255, 255, 255, 0.10);
+  border: 3px dashed rgba(255, 255, 255, 0.5);
+  border-radius: var(--r-radius);
+  color: var(--r-cream);
+  font-family: var(--r-display);
+  font-weight: 800;
+  font-size: clamp(1.1rem, 2vw, 1.6rem);
 }
 @keyframes r-pop {
   0% { transform: scale(0.6); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }
 }
 
-/* ---- Contestant strip ---- */
+/* ---- Right column: contestants stacked vertically ---- */
 .roulette-contestants {
+  height: 100%;
   display: flex;
-  flex-wrap: wrap;
-  gap: clamp(8px, 1.5vw, 18px);
-  justify-content: center;
-  width: 100%;
+  flex-direction: column;
+  gap: clamp(8px, 1.4vh, 16px);
+  overflow-y: auto; /* if many players, scroll within the column only */
+  padding-right: 2px;
 }
 .roulette-nameplate {
-  min-width: 140px;
   background: var(--r-blue);
   color: var(--r-white);
   border: var(--r-outline);
@@ -226,6 +278,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: none;
 }
 .roulette-nameplate.active {
   background: var(--r-yellow);
@@ -259,6 +312,29 @@
 .roulette-card.rule { background: #bfe0ff; }      /* pastel blue */
 .roulette-card.prompt { background: #ffcfe3; }    /* pastel pink */
 .roulette-card.modifier { background: #fff0ad; }  /* pastel yellow */
+
+/* ---- Narrow screens: the 3-column stage is a big-screen composition; on small
+   widths fall back to a scrollable stack so it stays usable. The player PHONE view is
+   a separate (vertical) component, not this stage. ---- */
+@media (max-width: 860px) {
+  .roulette-stage { height: auto; min-height: 100vh; overflow: visible; }
+  .roulette-stage-row {
+    grid-template-columns: 1fr;
+    gap: clamp(16px, 4vh, 32px);
+  }
+  .roulette-wheel-area { height: min(70vw, 380px); }
+  .roulette-wheel-holder {
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(84vw, 380px);
+  }
+  /* pointer back to the top on the stacked layout */
+  .roulette-pointer {
+    top: 0; left: 50%;
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+  .roulette-contestants { height: auto; overflow: visible; }
+}
 
 /* ---- Reduced motion ---- */
 @media (prefers-reduced-motion: reduce) {

@@ -44,6 +44,9 @@ const DEMO_PLAYERS: DemoPlayer[] = [
 
 type Phase = "ready" | "spinning" | "revealed";
 
+// The stage wheel is clipped on the left with its pointer at 3 o'clock (90deg).
+const POINTER_ANGLE = 90;
+
 export function RouletteStage() {
   const reduced =
     typeof window !== "undefined" &&
@@ -62,7 +65,8 @@ export function RouletteStage() {
     // sends this index and every client animates with the same math.
     const index = Math.floor(Math.random() * n);
     const turns = reduced ? 0 : 5; // whole turns for drama
-    const resting = rotationForIndex(index, n);
+    // Pointer is at 3 o'clock (90deg) on the horizontal stage.
+    const resting = rotationForIndex(index, n, POINTER_ANGLE);
     // Add whole turns on top of current base so it always spins forward.
     const base = Math.ceil(rotation / 360) * 360;
     const target = base + turns * 360 + resting;
@@ -86,54 +90,73 @@ export function RouletteStage() {
   return (
     <div className="roulette-theme">
       <div className="roulette-stage">
-        <div className="roulette-title-wrap">
-          <h1 className="roulette-title">RuLEEtte</h1>
+        {/* Header: title across the top */}
+        <div className="roulette-stage-header">
+          <div className="roulette-title-wrap">
+            <h1 className="roulette-title">RuLEEtte</h1>
+          </div>
         </div>
 
         {/* Live region for the result (polite; single stable node). */}
-        <p aria-live="polite" className="sr-only" style={{ position: "absolute", left: -9999 }}>
+        <p aria-live="polite" style={{ position: "absolute", left: -9999 }}>
           {phase === "revealed" && resultLabel ? `Result: ${resultLabel}` : ""}
         </p>
 
-        <div className="roulette-wheel-area">
-          <div className="roulette-pointer" aria-hidden="true" />
-          <RouletteWheel
-            segments={DEMO_SEGMENTS}
-            rotation={rotation}
-            reducedMotion={!!reduced}
-          />
-          <div className="roulette-hub" aria-hidden="true">RL</div>
-        </div>
-
-        {phase === "revealed" && resultLabel && (
-          <div className="roulette-result">{resultLabel}</div>
-        )}
-
-        {/* Demo control — in the real build this lives on host/player per turn gating. */}
-        <button
-          type="button"
-          className="roulette-action"
-          onClick={demoSpin}
-          disabled={phase === "spinning"}
-        >
-          {phase === "spinning" ? "SPINNING…" : "SPIN (demo)"}
-        </button>
-
-        <div className="roulette-contestants">
-          {DEMO_PLAYERS.map((p) => (
-            <div key={p.id} className={`roulette-nameplate ${p.active ? "active" : ""}`}>
-              <div className="np-head">
-                <span className="roulette-avatar" aria-hidden="true" />
-                <span className="roulette-name">{p.name}</span>
-              </div>
-              <div className="roulette-cards">
-                {p.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
-                {p.cards.map((c, i) => (
-                  <span key={i} className={`roulette-card ${c.kind}`}>{c.text}</span>
-                ))}
-              </div>
+        {/* 3-column stage row: WHEEL (left, clipped) | PROMPT (center) | PLAYERS (right) */}
+        <div className="roulette-stage-row">
+          {/* Left: wheel clipped off the left edge, 3 o'clock pointer */}
+          <div className="roulette-wheel-area">
+            <div className="roulette-wheel-holder">
+              <RouletteWheel
+                segments={DEMO_SEGMENTS}
+                rotation={rotation}
+                reducedMotion={!!reduced}
+              />
+              <div className="roulette-hub" aria-hidden="true">RL</div>
             </div>
-          ))}
+            <div className="roulette-pointer" aria-hidden="true" />
+          </div>
+
+          {/* Center: current prompt / result + spin control */}
+          <div className="roulette-center">
+            <span className="roulette-prompt-label">
+              {phase === "revealed" ? "Result" : phase === "spinning" ? "Spinning…" : "Current prompt"}
+            </span>
+            {phase === "revealed" && resultLabel ? (
+              <div className="roulette-result">{resultLabel}</div>
+            ) : (
+              <div className="roulette-prompt-empty">
+                {phase === "spinning" ? "…" : "Spin the wheel to begin"}
+              </div>
+            )}
+            {/* Demo control — in the real build this lives on host/player per turn gating. */}
+            <button
+              type="button"
+              className="roulette-action"
+              onClick={demoSpin}
+              disabled={phase === "spinning"}
+            >
+              {phase === "spinning" ? "SPINNING…" : "SPIN (demo)"}
+            </button>
+          </div>
+
+          {/* Right: contestants stacked vertically */}
+          <div className="roulette-contestants">
+            {DEMO_PLAYERS.map((p) => (
+              <div key={p.id} className={`roulette-nameplate ${p.active ? "active" : ""}`}>
+                <div className="np-head">
+                  <span className="roulette-avatar" aria-hidden="true" />
+                  <span className="roulette-name">{p.name}</span>
+                </div>
+                <div className="roulette-cards">
+                  {p.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
+                  {p.cards.map((c, i) => (
+                    <span key={i} className={`roulette-card ${c.kind}`}>{c.text}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
