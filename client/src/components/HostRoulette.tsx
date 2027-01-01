@@ -26,6 +26,8 @@ export function HostRoulette({
   const activeId = game.activePlayerId;
   const gameOver = game.phase === "gameover";
   const armed = !!game.gameEndArmed;
+  // Once every position is spent, Game End is auto-armed and can't be turned off.
+  const allSpent = game.slots.length > 0 && game.slots.every((s) => s.state === "spent");
 
   async function unlock(playerId: string | null) {
     setError(null);
@@ -94,12 +96,20 @@ export function HostRoulette({
           {/* Game End arm toggle. */}
           <div className="row-wrap" style={{ alignItems: "center" }}>
             <label style={{ margin: 0 }}>
-              <input type="checkbox" checked={armed} onChange={toggleArm} /> Allow Game End
+              <input
+                type="checkbox"
+                checked={armed}
+                onChange={toggleArm}
+                disabled={allSpent}
+              />{" "}
+              Allow Game End
             </label>
             <span className="muted" style={{ fontSize: "0.8rem" }}>
-              {armed
-                ? "Landing on a used-up position (its Game End core) will end the game."
-                : "The game can't end yet. Turn on once some positions are used up so the wheel can land on their Game End core."}
+              {allSpent
+                ? "Every position is used up — Game End is armed automatically (can't be turned off)."
+                : armed
+                  ? "Landing on a used-up position (its Game End core) will end the game."
+                  : "The game can't end yet. Turn on once some positions are used up so the wheel can land on their Game End core."}
             </span>
           </div>
         </>

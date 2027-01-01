@@ -108,7 +108,20 @@ export class RouletteMode implements GameMode {
   }
 
   armGameEnd(armed: boolean): void {
+    // The host can't disarm once every position is spent — Game End stays on.
     this.gameEndArmed = armed;
+    this.autoArmIfAllSpent();
+  }
+
+  /**
+   * Explicit rule: if ALL positions are spent (every Game End core is exposed), Game
+   * End is armed automatically — there's nothing else left to land on, so the game must
+   * be allowed to end. Idempotent; safe to call any time.
+   */
+  private autoArmIfAllSpent(): void {
+    if (!this.gameEndArmed && this.slots.every((s) => s.state === "spent")) {
+      this.gameEndArmed = true;
+    }
   }
 
   /** Transfer a rule card from one player to another (host-only). */
@@ -139,24 +152,17 @@ export class RouletteMode implements GameMode {
       return { ok: false, message: "Game is over", slotIndex: 0, targetRotation: this.targetRotation, spinNonce: this.spinNonce };
     }
 
+    // Rule: once EVERY position is spent (all Game End cores exposed), Game End is
+    // armed automatically — there's nothing else left to land on.
+    this.autoArmIfAllSpent();
+
     // Probability model:
     //  - Game End NOT armed: a spent position (its Game End core is exposed) has
     //    probability 0; the draw is uniform over the remaining positions.
     //  - Game End armed: uniform over ALL positions (spent ones can end the game).
-    // A "spent" position is one whose Game End core is exposed. If every position is
-    // spent while Game End is off, there's nothing left to reach until the host arms it.
     const pool = this.gameEndArmed
       ? this.slots
       : this.slots.filter((s) => s.state !== "spent");
-    if (pool.length === 0) {
-      return {
-        ok: false,
-        message: "Every position is used up — arm Game End to continue.",
-        slotIndex: 0,
-        targetRotation: this.targetRotation,
-        spinNonce: this.spinNonce,
-      };
-    }
     const landing = pool[crypto.randomInt(pool.length)];
 
     // Apply onion lifecycle + build the result.
@@ -191,6 +197,10 @@ export class RouletteMode implements GameMode {
       this.phase = "revealed";
       result = { slotIndex: landing.index, kind: "prompt", text: "Already used — spin again", playerId };
     }
+
+    // If this spin spent the LAST fresh/ruleTaken position, auto-arm Game End so the
+    // host UI + subsequent spins reflect the forced state.
+    this.autoArmIfAllSpent();
 
     // Compute the animation rotation. The wheel must (a) always spin FORWARD by several
     // whole turns and (b) come to rest with the landing wedge under the 3 o'clock
