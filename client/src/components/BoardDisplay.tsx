@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import type { Player } from "@jackpardy/shared";
+import type { Player, JackpardyView } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
 import { Scoreboard } from "./Scoreboard.js";
 import { MediaView } from "./MediaView.js";
+import { LiveRouletteStage } from "../roulette/RouletteStage.js";
 import { rankedPlayers, rankedTeams } from "../scoring.js";
 
 /**
@@ -101,6 +102,12 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
     );
   }
 
+  // RuLEEtte is active: render its full-screen stage instead of the Jackpardy chrome.
+  // (gameOver above already took precedence → the session scoreboard shows on game end.)
+  if (snap.started && snap.game?.mode === "roulette") {
+    return <LiveRouletteStage view={snap.game} />;
+  }
+
   // Pre-start lobby: show the room code + players who've joined. The board grid only
   // appears once the host starts the game.
   if (!snap.started) {
@@ -136,12 +143,15 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
     );
   }
 
+  // Past the roulette early-return above, an active game is Jackpardy. Narrow it.
+  const jgame = snap.game?.mode === "jackpardy" ? snap.game : null;
+
   return (
     <div className="container stack">
       <header className="row">
         <h1 style={{ margin: 0 }}>Jackpardy</h1>
-        {snap.game && snap.game.phase !== "final" && (
-          <span className="pill">Round {snap.game.round} / {snap.game.totalRounds}</span>
+        {jgame && jgame.phase !== "final" && (
+          <span className="pill">Round {jgame.round} / {jgame.totalRounds}</span>
         )}
         <div className="spacer" />
         <span className="room-code-display" style={{ fontSize: "1.8rem" }}>{snap.roomCode}</span>
@@ -162,7 +172,7 @@ export function BoardDisplay({ roomCode }: { roomCode?: string }) {
       )}
 
       {/* The live game board / active clue (public — never the answer) */}
-      {snap.game && <BoardArea game={snap.game} players={snap.players} />}
+      {jgame && <BoardArea game={jgame} players={snap.players} />}
 
       <div className="grid-2">
         <div className="card stack">
@@ -199,7 +209,7 @@ function BoardArea({
   game,
   players,
 }: {
-  game: NonNullable<ReturnType<typeof useSession>["snapshot"]>["game"];
+  game: JackpardyView;
   players: Player[];
 }) {
   if (!game) return null;

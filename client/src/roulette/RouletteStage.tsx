@@ -1,93 +1,96 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { RouletteSlot, RoulettePlayerView, RouletteResult } from "@jackpardy/shared";
 import "./roulette.css";
 import { RouletteWheel, rotationForIndex, type WheelSegment } from "./RouletteWheel.js";
 
 /**
- * RuLEEtte STAGE (projector/big-screen) — first visual build.
+ * RuLEEtte STAGE (projector/big-screen) — presentational.
  *
- * This is the "main stage and wheel interface" per the gamechanger-roulette-design
- * skill: a self-contained, theme-complete preview with PLACEHOLDER data and a local
- * demo spin, so the Game Changer-homage aesthetic + wheel motion can be reviewed
- * before wiring to real server game state (that's a later build step).
+ * This renders the Game Changer-homage stage from PROPS only; it decides nothing.
+ * The live board (`BoardDisplay`) feeds it from the server snapshot (`RouletteView`);
+ * the standalone `/roulette-stage` route feeds it demo data via `RouletteStageDemo`.
  *
- * The spin here is LOCAL/demo only. In the real build the SERVER decides the landing
- * index and all clients animate to it (the component already supports that: pass a
- * server-chosen index into the same rotation math).
+ * Spin integrity (per wheel-and-motion.md): the SERVER picks the landing slot and the
+ * resting rotation; every client animates the wheel to that same `rotation`. This
+ * component just applies the rotation it's told and shows the result text.
  */
 
-// Category colors per steering (homage): rule=blue, prompt=pink, modifier=yellow.
-// On the wheel itself we use the vivid studio palette; cards use the pastels.
-// Retro 70s palette (brighter warm bands). Ink on light tiles, cream on deep ones.
-const DEMO_SEGMENTS: WheelSegment[] = [
-  { id: "s1", label: "Rule", color: "#ffcb52", ink: "#2a1a14" },      // mustard
-  { id: "s2", label: "Prompt", color: "#d94b38", ink: "#fff3dc" },    // terracotta
-  { id: "s3", label: "Modifier", color: "#f58a45", ink: "#2a1a14" },  // burnt orange
-  { id: "s4", label: "Rule", color: "#4fa0b8", ink: "#2a1a14" },      // bright teal
-  { id: "s5", label: "Prompt", color: "#f7e0b0", ink: "#2a1a14" },    // warm cream
-  { id: "s6", label: "Modifier", color: "#ffcb52", ink: "#2a1a14" },  // mustard
-  { id: "s7", label: "Rule", color: "#f58a45", ink: "#2a1a14" },      // burnt orange
-  { id: "s8", label: "GAME END", color: "#7e2a3b", ink: "#fff3dc" },  // deep maroon
-];
+// The stage wheel is clipped on the left with its pointer at 3 o'clock (90deg).
+// Must match RouletteMode.spin() on the server (pointerAngle 90).
+const POINTER_ANGLE = 90;
 
-interface DemoPlayer {
+export type StagePhase = "ready" | "spinning" | "revealed" | "gameover";
+
+/** A contestant as the stage renders it (name + cards + active/turn). */
+export interface StagePlayer {
   id: string;
   name: string;
   active: boolean;
-  cards: { text: string; kind: "rule" | "prompt" | "modifier" }[];
+  cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier" }[];
 }
 
-const DEMO_PLAYERS: DemoPlayer[] = [
-  { id: "h", name: "Host", active: false, cards: [{ text: "The Host", kind: "rule" }] },
-  { id: "p1", name: "Ava", active: true, cards: [{ text: "Speak in rhyme", kind: "rule" }, { text: "Loudly", kind: "modifier" }] },
-  { id: "p2", name: "Ben", active: false, cards: [{ text: "No names", kind: "rule" }] },
-  { id: "p3", name: "Cleo", active: false, cards: [] },
-];
+export interface RouletteStageProps {
+  segments: WheelSegment[];
+  /** Total rotation to apply to the wheel (incl. whole turns). */
+  rotation: number;
+  phase: StagePhase;
+  /** Result headline for the center plaque (null → show the empty prompt). */
+  resultLabel: string | null;
+  players: StagePlayer[];
+  reducedMotion?: boolean;
+  /** Optional spin control rendered in the center column (host/demo). */
+  action?: React.ReactNode;
+}
 
-type Phase = "ready" | "spinning" | "revealed";
-
-// The stage wheel is clipped on the left with its pointer at 3 o'clock (90deg).
-const POINTER_ANGLE = 90;
-
-export function RouletteStage() {
-  const reduced =
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-  const [rotation, setRotation] = useState(0);
-  const [phase, setPhase] = useState<Phase>("ready");
-  const [resultIndex, setResultIndex] = useState<number | null>(null);
-  const spinSeq = useRef(0);
-
-  const n = DEMO_SEGMENTS.length;
-
-  function demoSpin() {
-    if (phase === "spinning") return; // prevent duplicate spins
-    // DEMO ONLY: pick a random landing index locally. In the real build the SERVER
-    // sends this index and every client animates with the same math.
-    const index = Math.floor(Math.random() * n);
-    const turns = reduced ? 0 : 5; // whole turns for drama
-    // Pointer is at 3 o'clock (90deg) on the horizontal stage.
-    const resting = rotationForIndex(index, n, POINTER_ANGLE);
-    // Add whole turns on top of current base so it always spins forward.
-    const base = Math.ceil(rotation / 360) * 360;
-    const target = base + turns * 360 + resting;
-
-    setResultIndex(index);
-    setPhase("spinning");
-    setRotation(target);
-
-    const settleMs = reduced ? 20 : 4300; // matches CSS transition (+ settle)
-    const seq = ++spinSeq.current;
-    window.setTimeout(() => {
-      if (spinSeq.current === seq) setPhase("revealed");
-    }, settleMs);
+/** Map a live RouletteSlot's kind to its wheel segment color + ink. */
+function segmentColors(kind: RouletteSlot["kind"]): { color: string; ink: string } {
+  switch (kind) {
+    case "end":
+      return { color: "#7e2a3b", ink: "#fff3dc" }; // deep maroon
+    case "prompt":
+      return { color: "#d94b38", ink: "#fff3dc" }; // terracotta
+    case "modifier":
+      return { color: "#ffcb52", ink: "#2a1a14" }; // mustard
+    case "rule":
+    default:
+      return { color: "#4fa0b8", ink: "#2a1a14" }; // teal
   }
+}
 
-  const resultLabel = useMemo(
-    () => (resultIndex !== null ? DEMO_SEGMENTS[resultIndex].label : null),
-    [resultIndex]
-  );
+/** Build wheel segments from live slots (label = short rule / GAME END). */
+export function segmentsFromSlots(slots: RouletteSlot[]): WheelSegment[] {
+  return slots.map((s) => {
+    const { color, ink } = segmentColors(s.kind);
+    return { id: s.positionId ?? `end-${s.index}`, label: s.label, color, ink };
+  });
+}
 
+/** Headline text for the center plaque from a live result. */
+export function resultHeadline(result: RouletteResult | null): string | null {
+  if (!result) return null;
+  if (result.kind === "end") return "GAME END";
+  return result.text;
+}
+
+/** Map live player views to stage players (active = whose turn it is). */
+export function stagePlayersFromView(players: RoulettePlayerView[]): StagePlayer[] {
+  return players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    active: p.canSpin,
+    cards: p.cards.map((c) => ({ id: c.id, text: c.text, kind: c.kind })),
+  }));
+}
+
+export function RouletteStage({
+  segments,
+  rotation,
+  phase,
+  resultLabel,
+  players,
+  reducedMotion = false,
+  action,
+}: RouletteStageProps) {
   return (
     <div className="roulette-theme">
       <div className="roulette-stage">
@@ -101,6 +104,7 @@ export function RouletteStage() {
         {/* Live region for the result (polite; single stable node). */}
         <p aria-live="polite" style={{ position: "absolute", left: -9999 }}>
           {phase === "revealed" && resultLabel ? `Result: ${resultLabel}` : ""}
+          {phase === "gameover" ? "Game over" : ""}
         </p>
 
         {/* 3-column stage row: WHEEL (left, clipped) | PROMPT (center) | PLAYERS (right) */}
@@ -108,42 +112,43 @@ export function RouletteStage() {
           {/* Left: wheel clipped off the left edge, 3 o'clock pointer */}
           <div className="roulette-wheel-area">
             <div className="roulette-wheel-holder">
-              <RouletteWheel
-                segments={DEMO_SEGMENTS}
-                rotation={rotation}
-                reducedMotion={!!reduced}
-              />
+              <RouletteWheel segments={segments} rotation={rotation} reducedMotion={reducedMotion} />
               <div className="roulette-hub" aria-hidden="true">RL</div>
             </div>
             <div className="roulette-pointer" aria-hidden="true" />
           </div>
 
-          {/* Center: current prompt / result + spin control */}
+          {/* Center: current prompt / result + optional spin control */}
           <div className="roulette-center">
             <span className="roulette-prompt-label">
-              {phase === "revealed" ? "Result" : phase === "spinning" ? "Spinning…" : "Current prompt"}
+              {phase === "gameover"
+                ? "Game over"
+                : phase === "revealed"
+                  ? "Result"
+                  : phase === "spinning"
+                    ? "Spinning…"
+                    : "Current prompt"}
             </span>
-            {phase === "revealed" && resultLabel ? (
+            {(phase === "revealed" || phase === "gameover") && resultLabel ? (
               <div className="roulette-result">{resultLabel}</div>
             ) : (
               <div className="roulette-prompt-empty">
                 {phase === "spinning" ? "…" : "Spin the wheel to begin"}
               </div>
             )}
-            {/* Demo control — in the real build this lives on host/player per turn gating. */}
-            <button
-              type="button"
-              className="roulette-action"
-              onClick={demoSpin}
-              disabled={phase === "spinning"}
-            >
-              {phase === "spinning" ? "SPINNING…" : "SPIN (demo)"}
-            </button>
+            {action}
           </div>
 
           {/* Right: contestants stacked vertically */}
           <div className="roulette-contestants">
-            {DEMO_PLAYERS.map((p) => (
+            {players.length === 0 && (
+              <div className="roulette-nameplate">
+                <div className="np-head">
+                  <span className="roulette-name">No players yet</span>
+                </div>
+              </div>
+            )}
+            {players.map((p) => (
               <div key={p.id} className={`roulette-nameplate ${p.active ? "active" : ""}`}>
                 <div className="np-head">
                   <span className="roulette-avatar" aria-hidden="true" />
@@ -152,7 +157,7 @@ export function RouletteStage() {
                 <div className="roulette-cards">
                   {p.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
                   {p.cards.map((c, i) => (
-                    <span key={i} className={`roulette-card ${c.kind}`}>{c.text}</span>
+                    <span key={c.id ?? i} className={`roulette-card ${c.kind}`}>{c.text}</span>
                   ))}
                 </div>
               </div>
@@ -161,5 +166,138 @@ export function RouletteStage() {
         </div>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Standalone demo (route /roulette-stage): a local, self-contained preview of the
+// theme + wheel motion with PLACEHOLDER data. The spin here is LOCAL only — in real
+// play the server decides the landing and every client animates to it.
+// ---------------------------------------------------------------------------
+
+const DEMO_SEGMENTS: WheelSegment[] = [
+  { id: "s1", label: "Rule", color: "#ffcb52", ink: "#2a1a14" },
+  { id: "s2", label: "Prompt", color: "#d94b38", ink: "#fff3dc" },
+  { id: "s3", label: "Modifier", color: "#f58a45", ink: "#2a1a14" },
+  { id: "s4", label: "Rule", color: "#4fa0b8", ink: "#2a1a14" },
+  { id: "s5", label: "Prompt", color: "#f7e0b0", ink: "#2a1a14" },
+  { id: "s6", label: "Modifier", color: "#ffcb52", ink: "#2a1a14" },
+  { id: "s7", label: "Rule", color: "#f58a45", ink: "#2a1a14" },
+  { id: "s8", label: "GAME END", color: "#7e2a3b", ink: "#fff3dc" },
+];
+
+const DEMO_PLAYERS: StagePlayer[] = [
+  { id: "h", name: "Host", active: false, cards: [{ text: "The Host", kind: "rule" }] },
+  { id: "p1", name: "Ava", active: true, cards: [{ text: "Speak in rhyme", kind: "rule" }, { text: "Loudly", kind: "modifier" }] },
+  { id: "p2", name: "Ben", active: false, cards: [{ text: "No names", kind: "rule" }] },
+  { id: "p3", name: "Cleo", active: false, cards: [] },
+];
+
+export function RouletteStageDemo() {
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  const [rotation, setRotation] = useState(0);
+  const [phase, setPhase] = useState<StagePhase>("ready");
+  const [resultIndex, setResultIndex] = useState<number | null>(null);
+  const spinSeq = useRef(0);
+
+  const n = DEMO_SEGMENTS.length;
+
+  function demoSpin() {
+    if (phase === "spinning") return;
+    const index = Math.floor(Math.random() * n);
+    const turns = reduced ? 0 : 5;
+    const resting = rotationForIndex(index, n, POINTER_ANGLE);
+    const base = Math.ceil(rotation / 360) * 360;
+    const target = base + turns * 360 + resting;
+
+    setResultIndex(index);
+    setPhase("spinning");
+    setRotation(target);
+
+    const settleMs = reduced ? 20 : 4300;
+    const seq = ++spinSeq.current;
+    window.setTimeout(() => {
+      if (spinSeq.current === seq) setPhase("revealed");
+    }, settleMs);
+  }
+
+  const resultLabel = useMemo(
+    () => (resultIndex !== null ? DEMO_SEGMENTS[resultIndex].label : null),
+    [resultIndex]
+  );
+
+  return (
+    <RouletteStage
+      segments={DEMO_SEGMENTS}
+      rotation={rotation}
+      phase={phase}
+      resultLabel={resultLabel}
+      players={DEMO_PLAYERS}
+      reducedMotion={!!reduced}
+      action={
+        <button
+          type="button"
+          className="roulette-action"
+          onClick={demoSpin}
+          disabled={phase === "spinning"}
+        >
+          {phase === "spinning" ? "SPINNING…" : "SPIN (demo)"}
+        </button>
+      }
+    />
+  );
+}
+
+/**
+ * Live RuLEEtte stage driven by the server snapshot's RouletteView. Animates the
+ * wheel to `targetRotation` whenever `spinNonce` changes, and otherwise renders the
+ * authoritative resting state (so late joiners / reconnects show the correct outcome
+ * without replaying a spin).
+ */
+export function LiveRouletteStage({
+  view,
+}: {
+  view: import("@jackpardy/shared").RouletteView;
+}) {
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  const segments = useMemo(() => segmentsFromSlots(view.slots), [view.slots]);
+  const players = useMemo(() => stagePlayersFromView(view.players), [view.players]);
+  const resultLabel = resultHeadline(view.result);
+
+  // Track the rotation we actually apply. On a fresh spin (spinNonce change) we animate
+  // to the authoritative targetRotation; on first mount / reconnect we snap to it.
+  const [rotation, setRotation] = useState(view.targetRotation);
+  const lastNonce = useRef(view.spinNonce);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    if (!mounted.current) {
+      // First render: snap to the current resting rotation, no animation replay.
+      mounted.current = true;
+      lastNonce.current = view.spinNonce;
+      setRotation(view.targetRotation);
+      return;
+    }
+    if (view.spinNonce !== lastNonce.current) {
+      lastNonce.current = view.spinNonce;
+      setRotation(view.targetRotation);
+    }
+  }, [view.spinNonce, view.targetRotation]);
+
+  return (
+    <RouletteStage
+      segments={segments}
+      rotation={rotation}
+      phase={view.phase}
+      resultLabel={resultLabel}
+      players={players}
+      reducedMotion={!!reduced}
+    />
   );
 }
