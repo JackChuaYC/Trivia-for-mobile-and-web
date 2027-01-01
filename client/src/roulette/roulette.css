@@ -422,8 +422,9 @@
 .roulette-card.rule { background: #a9c6d0; }      /* dusty teal tint */
 .roulette-card.prompt { background: #e7b9ae; }    /* terracotta tint */
 .roulette-card.modifier { background: #f2d79a; }  /* mustard tint */
-/* The "Host the show" rule — golden, to mark it as special. */
-.roulette-card.host-rule {
+/* Gold cards: the "Host the show" rule and the shared Golden Rule. */
+.roulette-card.host-rule,
+.roulette-card.golden {
   background: linear-gradient(180deg, #ffd24a, #f5a623);
   border-color: var(--r-ink);
   font-weight: 900;
