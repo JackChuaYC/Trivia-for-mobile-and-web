@@ -223,11 +223,14 @@ function HostSeat({
   hostToken: string;
 }) {
   const [err, setErr] = useState<string | null>(null);
+  // Two-step spin: arm first, then the confirm button (dimmed until armed) fires it.
+  const [armed, setArmed] = useState(false);
   const gameOver = game.phase === "gameover";
 
   async function spin() {
-    if (!confirm(`Spin the wheel as ${game.hostName}? You'll pick up whatever rule it lands on.`)) return;
+    if (!armed) return;
     setErr(null);
+    setArmed(false);
     const r = await session.rouletteHostSpin(hostToken);
     if (!r.ok) setErr(r.message);
   }
@@ -238,8 +241,30 @@ function HostSeat({
         <span style={{ fontWeight: 600 }}>{game.hostName} (you)</span>
         <span className="muted" style={{ fontSize: "0.8rem" }}>host — holds rules, earns no score</span>
         <div className="spacer" />
-        <button className="btn small" onClick={spin} disabled={gameOver}>Spin as contestant</button>
+        <button
+          type="button"
+          className={`btn small ${armed ? "" : "secondary"}`}
+          onClick={() => setArmed((a) => !a)}
+          disabled={gameOver}
+          aria-pressed={armed}
+        >
+          Spin as contestant
+        </button>
+        <button
+          type="button"
+          className="btn small"
+          onClick={spin}
+          disabled={!armed || gameOver}
+          title={armed ? "" : "Select “Spin as contestant” first"}
+        >
+          Confirm spin
+        </button>
       </div>
+      {armed && (
+        <span className="muted" style={{ fontSize: "0.8rem" }}>
+          You'll pick up whatever rule the wheel lands on. Press “Confirm spin”.
+        </span>
+      )}
       {err && <div className="error">{err}</div>}
       <CardStrip cards={game.hostCards} />
     </div>
