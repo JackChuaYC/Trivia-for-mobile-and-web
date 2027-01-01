@@ -14,6 +14,7 @@ import type {
   QuestionType,
   RoulettePosition,
   RouletteInnerType,
+  GameChangingModifierId,
 } from "@jackpardy/shared";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
@@ -123,12 +124,13 @@ export const api = {
     rule: string;
     flipText?: string | null;
     innerType: RouletteInnerType;
-    innerText: string;
+    innerText?: string;
+    modifierId?: GameChangingModifierId | null;
     order?: number;
   }) => request<RoulettePosition>("POST", "/api/roulette/positions", input),
   updateRoulettePosition: (
     id: string,
-    input: Partial<{ rule: string; flipText: string | null; innerType: RouletteInnerType; innerText: string; order: number }>
+    input: Partial<{ rule: string; flipText: string | null; innerType: RouletteInnerType; innerText: string; modifierId: GameChangingModifierId | null; order: number }>
   ) => request<RoulettePosition>("PUT", `/api/roulette/positions/${id}`, input),
   deleteRoulettePosition: (id: string) =>
     request("DELETE", `/api/roulette/positions/${id}`),

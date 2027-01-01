@@ -224,6 +224,16 @@ export function useSession() {
       ),
     []
   );
+  const rouletteAccuse = useCallback(
+    (accusedId: string, ruleId: string) =>
+      emitAck("player:roulette:accuse", { accusedId, ruleId }),
+    []
+  );
+  const rouletteResolveAccusation = useCallback(
+    (hostToken: string, accusationId: string, valid: boolean) =>
+      emitAck("host:roulette:resolveAccusation", { hostToken, accusationId, valid }),
+    []
+  );
   const rouletteLeft = useCallback(
     (hostToken: string, picks: Record<string, string | null>) =>
       emitAck("host:roulette:left", { hostToken, picks }),
@@ -312,6 +322,8 @@ export function useSession() {
     rouletteSetGoldenRule,
     rouletteSetHostName,
     rouletteHostSpin,
+    rouletteAccuse,
+    rouletteResolveAccusation,
     rouletteLeft,
     rouletteClone,
     rouletteFlip,

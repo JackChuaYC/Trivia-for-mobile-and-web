@@ -265,6 +265,25 @@ export interface ClientToServerEvents {
     ack: (res: Ack<{ slotIndex: number; targetRotation: number; spinNonce: number }>) => void
   ) => void;
 
+  /**
+   * A PLAYER accuses another player of breaking a specific rule (from their phone).
+   * `accusedId` is the target player; `ruleId` is the cited card on them (or "golden").
+   * The accusation is queued for the host to adjudicate.
+   */
+  "player:roulette:accuse": (
+    payload: { accusedId: string; ruleId: string },
+    ack: (res: Ack) => void
+  ) => void;
+
+  /**
+   * Host adjudicates a queued accusation. Scoring is fixed: valid → +1 to the accuser;
+   * false → -1 to the accuser.
+   */
+  "host:roulette:resolveAccusation": (
+    payload: { hostToken: string; accusationId: string; valid: boolean },
+    ack: (res: Ack) => void
+  ) => void;
+
   // ---- Game-changing modifiers (host-triggered; engine executes) ----
 
   /** LEFT: each player passes one chosen card to the player on their left.

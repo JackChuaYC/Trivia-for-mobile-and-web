@@ -6,8 +6,14 @@
 /** Which game mode a session is running. New modes are added here + a GameMode impl on the server. */
 export type GameModeId = "jackpardy" | "roulette";
 
-/** RuLEEtte: a wheel position's inner-layer kind (revealed on the 2nd landing). */
-export type RouletteInnerType = "prompt" | "modifier";
+/**
+ * RuLEEtte: a wheel position's inner-layer kind (revealed on the 2nd landing).
+ *  - "prompt":      a one-off task (host judges).
+ *  - "modifier":    a simple text modifier that attaches as a card.
+ *  - "gamechanger": a built-in game-changing modifier (flip/clone/australia/…). Does NOT
+ *                   attach a card — the host moderates and applies it via the controls.
+ */
+export type RouletteInnerType = "prompt" | "modifier" | "gamechanger";
 
 /** RuLEEtte: a host-authored wheel position (the "onion": outer rule + inner prompt/modifier). */
 export interface RoulettePosition {
@@ -16,7 +22,10 @@ export interface RoulettePosition {
   /** Optional inverted text for the rule (used by FLIP / AUSTRALIA). */
   flipText?: string | null;
   innerType: RouletteInnerType;
+  /** For "prompt"/"modifier": the task/modifier text. For "gamechanger": a label/notes. */
   innerText: string;
+  /** For "gamechanger": which built-in modifier the host should apply. */
+  modifierId?: GameChangingModifierId | null;
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -40,7 +49,7 @@ export interface RouletteSlot {
   /** Label to show on the wheel segment (short). */
   label: string;
   /** Segment category for coloring: "rule" once fresh, then its inner kind; "end". */
-  kind: "rule" | "prompt" | "modifier" | "end";
+  kind: "rule" | "prompt" | "modifier" | "gamechanger" | "end";
   /** Outer rule text — shown once revealed (state !== "fresh") or always to host. */
   rule?: string;
   /** Inner text — shown once the rule is taken (or to host). */
@@ -94,6 +103,33 @@ export interface GameChangingModifier {
   targets: 0 | 1 | 2;
 }
 
+/**
+ * A player-submitted accusation awaiting host adjudication: accuser says accused broke
+ * a specific rule. The host then resolves it valid/false.
+ */
+export interface RouletteAccusation {
+  id: string;
+  accuserId: string;
+  accuserName: string;
+  accusedId: string;
+  accusedName: string;
+  /** The cited rule's id on the accused (or "golden" for the Golden Rule). */
+  ruleId: string;
+  /** The cited rule's text (snapshotted for display + the log). */
+  ruleText: string;
+}
+
+/** A logged event in the RuLEEtte history (spins, modifiers, accusations). */
+export interface RouletteEvent {
+  id: string;
+  /** ISO timestamp. */
+  at: string;
+  /** Short human-readable description, e.g. "Ana accused Ben (valid): Speak in rhyme". */
+  text: string;
+  /** Coarse kind for optional styling/filtering. */
+  kind: "spin" | "modifier" | "accusation" | "golden" | "transfer";
+}
+
 /** The session-wide Golden Rule (board rule), applied to everyone on top of their own. */
 export interface GoldenRuleView {
   /** Current display text (already reflects a flip), or null if no golden rule set. */
@@ -129,7 +165,7 @@ export interface RoulettePlayerView {
 /** The outcome of the most recent spin, for the center result plaque. */
 export interface RouletteResult {
   slotIndex: number;
-  kind: "rule" | "prompt" | "modifier" | "end";
+  kind: "rule" | "prompt" | "modifier" | "gamechanger" | "end";
   /** Headline text to show (the rule taken, the inner triggered, or "GAME END"). */
   text: string;
   /** the player the result applied to (who spun), if any. */
@@ -167,6 +203,10 @@ export interface RouletteView {
   hostCards: RouletteCard[];
   /** The host's display name (they name themselves; defaults to "Host"). */
   hostName: string;
+  /** Recent game events (most recent last), for the host's activity log. Host-only. */
+  events: RouletteEvent[];
+  /** Player-submitted accusations awaiting host adjudication. Host-only. */
+  pendingAccusations: RouletteAccusation[];
 }
 
 /** Media/content type of a question. Verbal answers are judged by the host for all of these. */

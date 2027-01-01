@@ -21,7 +21,7 @@ import type { GameSession } from "./GameSession.js";
 import { prisma } from "../db.js";
 import { JackpardyMode, type FinalQuestionInput } from "../modes/JackpardyMode.js";
 import { RouletteMode } from "../modes/RouletteMode.js";
-import type { JackpardyBoard, RouletteHolder } from "@jackpardy/shared";
+import type { JackpardyBoard, RouletteHolder, GameChangingModifierId } from "@jackpardy/shared";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type AppSocket = Socket<
@@ -483,8 +483,9 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
         id: p.id,
         rule: p.rule,
         flipText: p.flipText ?? null,
-        innerType: p.innerType as "prompt" | "modifier",
+        innerType: p.innerType as "prompt" | "modifier" | "gamechanger",
         innerText: p.innerText,
+        modifierId: (p.modifierId ?? null) as GameChangingModifierId | null,
         order: p.order,
         createdAt: p.createdAt.toISOString(),
         updatedAt: p.updatedAt.toISOString(),
@@ -567,6 +568,40 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     const res = mode.hostSpin();
     if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot spin" }); return; }
     ack({ ok: true, slotIndex: res.slotIndex, targetRotation: res.targetRotation, spinNonce: res.spinNonce });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: a player accuses another player (from their phone) ----
+  socket.on("player:roulette:accuse", ({ accusedId, ruleId }, ack) => {
+    const session = playerSession(socket, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const accuser = session.getPlayer(socket.data.playerId!);
+    const accused = session.getPlayer(accusedId);
+    if (!accuser || !accused) { ack({ ok: false, message: "Player not found" }); return; }
+    const res = mode.submitAccusation(
+      { id: accuser.id, name: accuser.name },
+      { id: accused.id, name: accused.name },
+      ruleId
+    );
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Could not submit" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host adjudicates a queued accusation (valid → +1, false → -1) ----
+  socket.on("host:roulette:resolveAccusation", ({ hostToken, accusationId, valid }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const res = mode.resolveAccusation(accusationId, !!valid);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot resolve" }); return; }
+    if (res.accuserId && typeof res.delta === "number") {
+      session.adjustScore(res.accuserId, res.delta);
+    }
+    ack({ ok: true });
     broadcast(io, session);
   });
 

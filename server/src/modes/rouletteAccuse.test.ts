@@ -1,0 +1,96 @@
+import { describe, it, expect } from "vitest";
+import type { Player, RoulettePosition } from "@jackpardy/shared";
+import { RouletteMode } from "./RouletteMode.js";
+
+function pos(id: string, rule: string): RoulettePosition {
+  return { id, rule, innerType: "prompt", innerText: "t", order: 0, createdAt: "", updatedAt: "" };
+}
+function gamechangerPos(id: string, rule: string): RoulettePosition {
+  return { id, rule, innerType: "gamechanger", innerText: "", modifierId: "flip", order: 0, createdAt: "", updatedAt: "" };
+}
+const players: Player[] = [
+  { id: "a", name: "Ana", teamId: null, score: 0, connected: true },
+  { id: "b", name: "Ben", teamId: null, score: 0, connected: true },
+];
+
+/** Give player `pid` a rule card by spinning for them; returns the card id. */
+function giveRule(mode: RouletteMode, pid: string): string {
+  mode.view({ isHost: true }, players); // sync turn order
+  mode.unlock(pid);
+  mode.spin(pid);
+  const v = mode.view({ isHost: true }, players);
+  return v.players.find((p) => p.id === pid)!.cards[0].id;
+}
+
+describe("accusations", () => {
+  it("queues a player accusation and surfaces it to the host only", () => {
+    const mode = new RouletteMode([pos("p1", "No swearing")]);
+    const ruleId = giveRule(mode, "b"); // Ben holds a rule
+
+    const res = mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, ruleId);
+    expect(res.ok).toBe(true);
+
+    const hostView = mode.view({ isHost: true }, players);
+    expect(hostView.pendingAccusations).toHaveLength(1);
+    expect(hostView.pendingAccusations[0]).toMatchObject({
+      accuserName: "Ana",
+      accusedName: "Ben",
+      ruleText: "No swearing",
+    });
+    // Players/board don't see the queue.
+    const playerView = mode.view({ isHost: false }, players);
+    expect(playerView.pendingAccusations).toEqual([]);
+  });
+
+  it("rejects self-accusation and a rule not on the accused", () => {
+    const mode = new RouletteMode([pos("p1", "R")]);
+    mode.view({ isHost: true }, players);
+    expect(mode.submitAccusation({ id: "a", name: "Ana" }, { id: "a", name: "Ana" }, "x").ok).toBe(false);
+    expect(mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, "ghost").ok).toBe(false);
+  });
+
+  it("valid → +1 accuser; false → -1 accuser; and the queue clears", () => {
+    const mode = new RouletteMode([pos("p1", "No names")]);
+    const ruleId = giveRule(mode, "b");
+    mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, ruleId);
+    const acc = mode.view({ isHost: true }, players).pendingAccusations[0];
+
+    const valid = mode.resolveAccusation(acc.id, true);
+    expect(valid).toMatchObject({ ok: true, accuserId: "a", delta: 1 });
+    expect(mode.view({ isHost: true }, players).pendingAccusations).toHaveLength(0);
+
+    // A second accusation resolved false → -1.
+    const ruleId2 = giveRule(mode, "b");
+    mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, ruleId2);
+    const acc2 = mode.view({ isHost: true }, players).pendingAccusations[0];
+    const falseRes = mode.resolveAccusation(acc2.id, false);
+    expect(falseRes).toMatchObject({ ok: true, accuserId: "a", delta: -1 });
+  });
+
+  it("a game-changer inner attaches NO card and surfaces the modifier for the host", () => {
+    const mode = new RouletteMode([gamechangerPos("p1", "A rule")]);
+    mode.view({ isHost: true }, players);
+    mode.unlock("a");
+    mode.spin("a"); // 1st landing: Ana takes the rule
+    const afterRule = mode.view({ isHost: true }, players).players.find((p) => p.id === "a")!;
+    expect(afterRule.cards).toHaveLength(1);
+    mode.unlock("a");
+    mode.spin("a"); // 2nd landing: the game-changer inner triggers
+    const v = mode.view({ isHost: true }, players);
+    // No new card attached (still just the rule from the 1st landing).
+    expect(v.players.find((p) => p.id === "a")!.cards).toHaveLength(1);
+    // The result surfaces the modifier for the host to apply.
+    expect(v.result?.kind).toBe("gamechanger");
+    expect(v.result?.text).toContain("FLIP");
+  });
+
+  it("logs the resolved accusation in the host event log", () => {
+    const mode = new RouletteMode([pos("p1", "Speak slowly")]);
+    const ruleId = giveRule(mode, "b");
+    mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, ruleId);
+    const acc = mode.view({ isHost: true }, players).pendingAccusations[0];
+    mode.resolveAccusation(acc.id, true);
+    const events = mode.view({ isHost: true }, players).events;
+    expect(events.some((e) => e.kind === "accusation" && e.text.includes("VALID"))).toBe(true);
+  });
+});
