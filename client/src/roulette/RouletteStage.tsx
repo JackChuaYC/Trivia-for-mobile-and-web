@@ -46,6 +46,11 @@ export interface RouletteStageProps {
   goldenRule?: { text: string | null; isFlipped: boolean };
   /** Show the persistent Australia indicator. */
   australiaActive?: boolean;
+  /** The host as a card-holder: a nameplate rendered AFTER all players, with no score. */
+  host?: {
+    name: string;
+    cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier"; isFlipped?: boolean; isHostRule?: boolean }[];
+  };
 }
 
 /** Map a live RouletteSlot's kind to its wheel segment color + ink. */
@@ -99,6 +104,7 @@ export function RouletteStage({
   action,
   goldenRule,
   australiaActive = false,
+  host,
 }: RouletteStageProps) {
   return (
     <div className="roulette-theme">
@@ -187,6 +193,29 @@ export function RouletteStage({
                 </div>
               </div>
             ))}
+
+            {/* The host's nameplate — always LAST, below all players. No score (the
+                host doesn't earn points). Styled as a host seat. */}
+            {host && (
+              <div className="roulette-nameplate host">
+                <div className="np-head">
+                  <span className="roulette-avatar" aria-hidden="true" />
+                  <span className="roulette-name">{host.name}</span>
+                  <span className="roulette-host-tag">HOST</span>
+                </div>
+                <div className="roulette-cards">
+                  {host.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
+                  {host.cards.map((c, i) => (
+                    <span
+                      key={c.id ?? i}
+                      className={`roulette-card ${c.kind} ${c.isFlipped ? "flipped" : ""} ${c.isHostRule ? "host-rule" : ""}`}
+                    >
+                      {c.text}{c.isFlipped && <span aria-hidden="true"> ⇅</span>}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -378,6 +407,16 @@ export function LiveRouletteStage({
       action={action}
       goldenRule={displayView.goldenRule}
       australiaActive={displayView.australiaActive}
+      host={{
+        name: displayView.hostName,
+        cards: displayView.hostCards.map((c) => ({
+          id: c.id,
+          text: c.text,
+          kind: c.kind,
+          isFlipped: c.isFlipped,
+          isHostRule: c.isHostRule,
+        })),
+      }}
     />
   );
 }

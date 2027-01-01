@@ -253,6 +253,12 @@ export interface ClientToServerEvents {
     ack: (res: Ack) => void
   ) => void;
 
+  /** Host names themselves (shown on their board nameplate). */
+  "host:roulette:setHostName": (
+    payload: { hostToken: string; name: string },
+    ack: (res: Ack) => void
+  ) => void;
+
   // ---- Game-changing modifiers (host-triggered; engine executes) ----
 
   /** LEFT: each player passes one chosen card to the player on their left.

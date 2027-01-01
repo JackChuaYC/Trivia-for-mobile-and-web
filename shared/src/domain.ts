@@ -165,6 +165,8 @@ export interface RouletteView {
   australiaActive: boolean;
   /** The host's own card collection (the host is a card-holder too; still doesn't spin). */
   hostCards: RouletteCard[];
+  /** The host's display name (they name themselves; defaults to "Host"). */
+  hostName: string;
 }
 
 /** Media/content type of a question. Verbal answers are judged by the host for all of these. */

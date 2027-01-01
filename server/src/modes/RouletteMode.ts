@@ -81,6 +81,8 @@ export class RouletteMode implements GameMode {
   private activePlayerId: string | null = null;
   private gameEndArmed = false;
   private phase: Phase = "ready";
+  /** The host's display name (they name themselves; defaults to "Host"). */
+  private hostName = "Host";
 
   // Spin result + animation target (authoritative; clients animate to it).
   private targetRotation = 0;
@@ -188,6 +190,11 @@ export class RouletteMode implements GameMode {
   /** Set (or clear) the Golden Rule's text directly (host authors it). */
   setGoldenRule(text: string | null, flipText?: string): void {
     this.mech.goldenRule = text ? makeCard(text, "rule", { flipText }) : null;
+  }
+
+  /** The host names themselves (shown on their board nameplate). Defaults to "Host". */
+  setHostName(name: string): void {
+    this.hostName = name.trim() || "Host";
   }
 
   // ---- Spin (server-authoritative) ----
@@ -367,6 +374,7 @@ export class RouletteMode implements GameMode {
       goldenRule: golden,
       australiaActive: this.mech.australiaActive,
       hostCards: this.mech.hostCards,
+      hostName: this.hostName,
     };
   }
 }

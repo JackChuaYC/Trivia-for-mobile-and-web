@@ -211,6 +211,11 @@ export function useSession() {
       emitAck("host:roulette:setGoldenRule", { hostToken, text, flipText }),
     []
   );
+  const rouletteSetHostName = useCallback(
+    (hostToken: string, name: string) =>
+      emitAck("host:roulette:setHostName", { hostToken, name }),
+    []
+  );
   const rouletteLeft = useCallback(
     (hostToken: string, picks: Record<string, string | null>) =>
       emitAck("host:roulette:left", { hostToken, picks }),
@@ -297,6 +302,7 @@ export function useSession() {
     rouletteArmGameEnd,
     rouletteTransferCard,
     rouletteSetGoldenRule,
+    rouletteSetHostName,
     rouletteLeft,
     rouletteClone,
     rouletteFlip,

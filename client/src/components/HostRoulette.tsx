@@ -118,14 +118,8 @@ export function HostRoulette({
         })}
       </div>
 
-      {/* Host seat cards (the host holds rules too). */}
-      <div className="list-item">
-        <div className="row-wrap" style={{ alignItems: "center" }}>
-          <span style={{ fontWeight: 600 }}>Host</span>
-          <span className="muted" style={{ fontSize: "0.8rem" }}>(card-holder, doesn't spin)</span>
-        </div>
-        <CardStrip cards={game.hostCards} />
-      </div>
+      {/* Host seat: self-naming + cards (the host holds rules too, but earns no score). */}
+      <HostSeat session={session} game={game} hostToken={hostToken} />
 
       {/* Golden Rule. */}
       <GoldenRule session={session} game={game} hostToken={hostToken} />
@@ -167,13 +161,57 @@ function CardStrip({ cards }: { cards: RouletteCard[] }) {
           <span className="roulette-card" style={{ opacity: 0.7 }}>No rules yet</span>
         ) : (
           cards.map((c) => (
-            <span key={c.id} className={`roulette-card ${c.kind}`}>
+            <span key={c.id} className={`roulette-card ${c.kind} ${c.isFlipped ? "flipped" : ""} ${c.isHostRule ? "host-rule" : ""}`}>
               {c.text}
               {c.isFlipped && <span title="flipped"> ⇅</span>}
             </span>
           ))
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The host's own seat: they name themselves here, and hold cards (no score). The
+ * "Host the show" rule is golden. It's secretly swappable like any card — if it lands
+ * on a player the role change is handled physically, no code change needed.
+ */
+function HostSeat({
+  session,
+  game,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: RouletteView;
+  hostToken: string;
+}) {
+  const [name, setName] = useState(game.hostName);
+  const dirty = name.trim() !== game.hostName && name.trim().length > 0;
+
+  async function save() {
+    if (!dirty) return;
+    await session.rouletteSetHostName(hostToken, name.trim());
+  }
+
+  return (
+    <div className="list-item">
+      <div className="row-wrap" style={{ alignItems: "center" }}>
+        <span style={{ fontWeight: 600 }}>Host seat</span>
+        <span className="muted" style={{ fontSize: "0.8rem" }}>(holds rules, earns no score)</span>
+      </div>
+      <div className="row-wrap" style={{ marginTop: 6 }}>
+        <label style={{ margin: 0 }}>Your name</label>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") save(); }}
+          placeholder="Host"
+          style={{ width: "auto" }}
+        />
+        <button className="btn small" onClick={save} disabled={!dirty}>Save name</button>
+      </div>
+      <CardStrip cards={game.hostCards} />
     </div>
   );
 }

@@ -547,6 +547,17 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     broadcast(io, session);
   });
 
+  // ---- RuLEEtte: host names themselves ----
+  socket.on("host:roulette:setHostName", ({ hostToken, name }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    mode.setHostName(name ?? "");
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
   // ---- RuLEEtte: LEFT (pass one card left per player) ----
   socket.on("host:roulette:left", ({ hostToken, picks }, ack) => {
     const session = requireHostSession(socket, hostToken, ack);
