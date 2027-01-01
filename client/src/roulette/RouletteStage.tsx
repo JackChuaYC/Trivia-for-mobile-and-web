@@ -28,7 +28,7 @@ export interface StagePlayer {
   active: boolean;
   /** Running score, shown on the nameplate. Omitted (e.g. demo) → no score pill. */
   score?: number;
-  cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier"; isFlipped?: boolean }[];
+  cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier"; isFlipped?: boolean; isHostRule?: boolean }[];
 }
 
 export interface RouletteStageProps {
@@ -90,7 +90,7 @@ export function stagePlayersFromView(players: RoulettePlayerView[]): StagePlayer
     name: p.name,
     active: p.canSpin,
     score: p.score,
-    cards: p.cards.map((c) => ({ id: c.id, text: c.text, kind: c.kind, isFlipped: c.isFlipped })),
+    cards: p.cards.map((c) => ({ id: c.id, text: c.text, kind: c.kind, isFlipped: c.isFlipped, isHostRule: c.isHostRule })),
   }));
 }
 
@@ -186,7 +186,7 @@ export function RouletteStage({
                 <div className="roulette-cards">
                   {p.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
                   {p.cards.map((c, i) => (
-                    <span key={c.id ?? i} className={`roulette-card ${c.kind} ${c.isFlipped ? "flipped" : ""}`}>
+                    <span key={c.id ?? i} className={`roulette-card ${c.kind} ${c.isFlipped ? "flipped" : ""} ${c.isHostRule ? "host-rule" : ""}`}>
                       {c.text}{c.isFlipped && <span aria-hidden="true"> ⇅</span>}
                     </span>
                   ))}
