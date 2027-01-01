@@ -138,6 +138,50 @@
   z-index: -1;
 }
 
+/* ---- Golden Rule banner (session-wide board rule) ---- */
+.roulette-golden {
+  flex: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 90%;
+  padding: 0.35em 0.9em;
+  background: var(--r-yellow);
+  color: var(--r-ink);
+  border: var(--r-outline);
+  border-radius: var(--r-radius);
+  box-shadow: var(--r-shadow);
+  font-family: var(--r-display);
+}
+.roulette-golden-tag {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: clamp(0.7rem, 1vw, 0.9rem);
+  background: var(--r-ink);
+  color: var(--r-cream);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.roulette-golden-text { font-weight: 800; font-size: clamp(1rem, 1.8vw, 1.5rem); }
+
+/* ---- Australia indicator ---- */
+.roulette-australia {
+  align-self: center;
+  margin-top: 6px;
+  padding: 0.25em 0.8em;
+  background: var(--r-maroon);
+  color: var(--r-cream);
+  border: 2px solid var(--r-ink);
+  border-radius: 999px;
+  font-family: var(--r-display);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  font-size: clamp(0.8rem, 1.2vw, 1rem);
+}
+
 /* ---- Buttons ---- */
 .roulette-action {
   min-height: 48px;
@@ -316,6 +360,23 @@
   color: var(--r-ink);
   box-shadow: var(--r-shadow-lg);
 }
+/* The host's seat — visually distinct from contestants (deeper tone). */
+.roulette-nameplate.host {
+  background: var(--r-teal-deep);
+  color: var(--r-white);
+}
+.roulette-host-tag {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--r-cream);
+  color: var(--r-ink);
+  font-family: var(--r-display);
+  font-weight: 900;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
 .roulette-nameplate .np-head { display: flex; align-items: center; gap: 8px; }
 .roulette-avatar {
   width: 34px; height: 34px;
@@ -361,6 +422,31 @@
 .roulette-card.rule { background: #a9c6d0; }      /* dusty teal tint */
 .roulette-card.prompt { background: #e7b9ae; }    /* terracotta tint */
 .roulette-card.modifier { background: #f2d79a; }  /* mustard tint */
+/* The "Host the show" rule — golden, to mark it as special. */
+.roulette-card.host-rule {
+  background: linear-gradient(180deg, #ffd24a, #f5a623);
+  border-color: var(--r-ink);
+  font-weight: 900;
+}
+/* A flipped (inverted) rule: dashed outline marks it's been turned. */
+.roulette-card.flipped { border-style: dashed; font-style: italic; }
+
+/* A card rendered as a selectable button (host pickers). */
+button.roulette-card { cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease; }
+button.roulette-card:hover { transform: translateY(-1px); }
+/* The SELECTED card: unmistakable — thick dark ring offset from the card's own border,
+   a lift, and a check. High contrast against the light card tints. */
+button.roulette-card.selected {
+  outline: 3px solid var(--r-ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--r-yellow), 4px 5px 0 var(--r-ink);
+  transform: translateY(-2px);
+  font-weight: 800;
+}
+button.roulette-card.selected::after {
+  content: " ✓";
+  font-weight: 900;
+}
 
 /* ---- Narrow screens: the 3-column stage is a big-screen composition; on small
    widths fall back to a scrollable stack so it stays usable. The player PHONE view is

@@ -3,6 +3,7 @@ import type { Player, Team } from "@jackpardy/shared";
 import { getToken } from "../api.js";
 import { useSession } from "../useSession.js";
 import { HostGame } from "./HostGame.js";
+import { RoulettePrestart } from "./HostRoulette.js";
 import { Scoreboard } from "./Scoreboard.js";
 
 // The active room code is persisted so a host refresh can rebind to the live session
@@ -111,7 +112,7 @@ export function HostSession() {
       {/* Step 1 (pre-start): configure the boards/Final — shown FIRST, above the
           room code + players, since it's the host's first action. */}
       {!started && snap && (
-        <HostGameSetup session={s} game={snap.game} />
+        <HostGameSetup session={s} game={snap.game} hostToken={hostToken} />
       )}
 
       <div className="grid-2">
@@ -208,26 +209,19 @@ export function HostSession() {
 function HostGameSetup({
   session,
   game,
+  hostToken,
 }: {
   session: ReturnType<typeof useSession>;
   game: import("@jackpardy/shared").JackpardyView | import("@jackpardy/shared").RouletteView | null;
+  hostToken: string;
 }) {
   if (!game) {
     return <HostGame session={session} game={null} buzzer={{ phase: "idle", winnerId: null, order: [], lockedOut: [] }} players={[]} />;
   }
-  // RuLEEtte was chosen: it's live immediately (no board to preview). The controls
-  // appear below once the session starts; here just note it's ready.
+  // RuLEEtte was chosen: it's live immediately (no board to preview). Let the host set
+  // their name + the Golden Rule up front while players join.
   if (game.mode === "roulette") {
-    return (
-      <div className="card stack">
-        <h2 style={{ margin: 0 }}>RuLEEtte ready</h2>
-        <p className="muted">
-          The wheel is loaded ({game.slots.length} positions). Press “Start game” above
-          when players are in, then unlock a player to spin. Game End is the innermost
-          layer of each onion — reachable once a position is used up and you arm it.
-        </p>
-      </div>
-    );
+    return <RoulettePrestart session={session} game={game} hostToken={hostToken} />;
   }
   return (
     <div className="card stack">

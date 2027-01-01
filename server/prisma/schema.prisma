@@ -92,6 +92,8 @@ model RoulettePosition {
   id        String   @id @default(cuid())
   // Outer layer: the rule that attaches to the spinning player on the 1st landing.
   rule      String
+  // Optional inverted text for the rule, used by FLIP / AUSTRALIA.
+  flipText  String?
   // Inner layer kind + text, triggered on the 2nd landing.
   innerType String   // "prompt" | "modifier" (validated in the app layer)
   innerText String

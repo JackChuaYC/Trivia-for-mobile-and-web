@@ -7,7 +7,7 @@
  * so callers can await success/failure.
  */
 import { useEffect, useState, useCallback } from "react";
-import type { SessionSnapshot, Ack } from "@jackpardy/shared";
+import type { SessionSnapshot, Ack, RouletteHolder } from "@jackpardy/shared";
 import { socket } from "./socket.js";
 
 /** Promise-wrap a Socket.IO emit that expects an ack. */
@@ -202,8 +202,60 @@ export function useSession() {
     []
   );
   const rouletteTransferCard = useCallback(
-    (hostToken: string, fromPlayerId: string, toPlayerId: string, cardId: string) =>
-      emitAck("host:roulette:transferCard", { hostToken, fromPlayerId, toPlayerId, cardId }),
+    (hostToken: string, from: RouletteHolder, to: RouletteHolder, cardId: string) =>
+      emitAck("host:roulette:transferCard", { hostToken, from, to, cardId }),
+    []
+  );
+  const rouletteSetGoldenRule = useCallback(
+    (hostToken: string, text: string | null, flipText?: string) =>
+      emitAck("host:roulette:setGoldenRule", { hostToken, text, flipText }),
+    []
+  );
+  const rouletteSetHostName = useCallback(
+    (hostToken: string, name: string) =>
+      emitAck("host:roulette:setHostName", { hostToken, name }),
+    []
+  );
+  const rouletteHostSpin = useCallback(
+    (hostToken: string) =>
+      emitAck<{ slotIndex: number; targetRotation: number; spinNonce: number }>(
+        "host:roulette:spin",
+        { hostToken }
+      ),
+    []
+  );
+  const rouletteLeft = useCallback(
+    (hostToken: string, picks: Record<string, string | null>) =>
+      emitAck("host:roulette:left", { hostToken, picks }),
+    []
+  );
+  const rouletteClone = useCallback(
+    (hostToken: string, source: RouletteHolder, cardId: string, target: RouletteHolder) =>
+      emitAck("host:roulette:clone", { hostToken, source, cardId, target }),
+    []
+  );
+  const rouletteFlip = useCallback(
+    (hostToken: string, holder: RouletteHolder, cardId: string) =>
+      emitAck("host:roulette:flip", { hostToken, holder, cardId }),
+    []
+  );
+  const rouletteSwap = useCallback(
+    (hostToken: string, a: RouletteHolder, aCardId: string, b: RouletteHolder, bCardId: string) =>
+      emitAck("host:roulette:swap", { hostToken, a, aCardId, b, bCardId }),
+    []
+  );
+  const rouletteAustralia = useCallback(
+    (hostToken: string) => emitAck("host:roulette:australia", { hostToken }),
+    []
+  );
+  const rouletteFreakyFriday = useCallback(
+    (hostToken: string, aPlayerId: string, bPlayerId: string) =>
+      emitAck("host:roulette:freakyFriday", { hostToken, aPlayerId, bPlayerId }),
+    []
+  );
+  const rouletteShred = useCallback(
+    (hostToken: string, holder: RouletteHolder, cardId: string) =>
+      emitAck("host:roulette:shred", { hostToken, holder, cardId }),
     []
   );
   const rouletteSpin = useCallback(
@@ -257,6 +309,16 @@ export function useSession() {
     rouletteUnlock,
     rouletteArmGameEnd,
     rouletteTransferCard,
+    rouletteSetGoldenRule,
+    rouletteSetHostName,
+    rouletteHostSpin,
+    rouletteLeft,
+    rouletteClone,
+    rouletteFlip,
+    rouletteSwap,
+    rouletteAustralia,
+    rouletteFreakyFriday,
+    rouletteShred,
     rouletteSpin,
     selectClue,
     closeClue,

@@ -13,6 +13,8 @@ export type RouletteInnerType = "prompt" | "modifier";
 export interface RoulettePosition {
   id: string;
   rule: string;
+  /** Optional inverted text for the rule (used by FLIP / AUSTRALIA). */
+  flipText?: string | null;
   innerType: RouletteInnerType;
   innerText: string;
   order: number;
@@ -49,9 +51,69 @@ export interface RouletteSlot {
 /** A card attached to a player (a rule or a modifier they've accumulated). */
 export interface RouletteCard {
   id: string;
+  /** Displayed text. When `isFlipped` and a flip text exists, this already holds it. */
   text: string;
   kind: "rule" | "modifier";
+  /** The rule's inverted text, if the author supplied one (for FLIP / AUSTRALIA). */
+  flipText?: string;
+  /** The un-flipped (original) text, retained so a FLIP can toggle back. */
+  baseText?: string;
+  /** True when the rule is currently inverted (by FLIP or AUSTRALIA). */
+  isFlipped?: boolean;
+  /** Marks the "host" rule (e.g. "Host the show") — carrying it can imply host duties. */
+  isHostRule?: boolean;
+  /** Marks a physical prop rule (handcuffs, hat, …) — informational only. */
+  isPhysical?: boolean;
 }
+
+/**
+ * RuLEEtte "game-changing" modifiers — hard-coded mechanics the host triggers, which
+ * the engine executes (design doc §7). Distinct from simple text modifiers that just
+ * attach as a card.
+ *  - left:         each player passes one selected card to the player on their left.
+ *  - clone:        duplicate a card onto a target player.
+ *  - flip:         invert one rule's text (isFlipped toggles).
+ *  - swap:         exchange one card between two holders (players / host / golden rule).
+ *  - australia:    flip EVERY in-play rule + set a persistent "Australia" accent flag.
+ *  - freakyFriday: two players swap their ENTIRE rule sets.
+ */
+export type GameChangingModifierId =
+  | "left"
+  | "clone"
+  | "flip"
+  | "swap"
+  | "australia"
+  | "freakyFriday";
+
+/** Catalog entry describing a game-changing modifier for the host UI. */
+export interface GameChangingModifier {
+  id: GameChangingModifierId;
+  label: string;
+  description: string;
+  /** How many target holders the host must pick before applying (0, 1, or 2). */
+  targets: 0 | 1 | 2;
+}
+
+/** The session-wide Golden Rule (board rule), applied to everyone on top of their own. */
+export interface GoldenRuleView {
+  /** Current display text (already reflects a flip), or null if no golden rule set. */
+  text: string | null;
+  /** The inverted text if supplied. */
+  flipText?: string;
+  isFlipped: boolean;
+}
+
+/**
+ * A "holder" of cards for give/swap/clone targeting: a player, the host seat, or the
+ * special Golden Rule slot. Modeled in the view so the host UI can list all targets.
+ */
+export type RouletteHolderKind = "player" | "host" | "golden";
+
+/** Serializable holder reference sent over the wire (player needs an id; others don't). */
+export type RouletteHolder =
+  | { kind: "player"; id: string }
+  | { kind: "host" }
+  | { kind: "golden" };
 
 /** A player as shown on the RuLEEtte stage (cards + turn/lock state + score). */
 export interface RoulettePlayerView {
@@ -97,6 +159,14 @@ export interface RouletteView {
   result: RouletteResult | null;
   /** Whether the game-end slot is reachable (host armed it). Host-only detail. */
   gameEndArmed?: boolean;
+  /** The session-wide Golden Rule (board rule) applied to everyone. */
+  goldenRule: GoldenRuleView;
+  /** True once AUSTRALIA has been triggered (persistent accent + mass-flip state). */
+  australiaActive: boolean;
+  /** The host's own card collection (the host is a card-holder too; still doesn't spin). */
+  hostCards: RouletteCard[];
+  /** The host's display name (they name themselves; defaults to "Host"). */
+  hostName: string;
 }
 
 /** Media/content type of a question. Verbal answers are judged by the host for all of these. */

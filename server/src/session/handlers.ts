@@ -21,7 +21,7 @@ import type { GameSession } from "./GameSession.js";
 import { prisma } from "../db.js";
 import { JackpardyMode, type FinalQuestionInput } from "../modes/JackpardyMode.js";
 import { RouletteMode } from "../modes/RouletteMode.js";
-import type { JackpardyBoard } from "@jackpardy/shared";
+import type { JackpardyBoard, RouletteHolder } from "@jackpardy/shared";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 type AppSocket = Socket<
@@ -482,6 +482,7 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
       positions.map((p) => ({
         id: p.id,
         rule: p.rule,
+        flipText: p.flipText ?? null,
         innerType: p.innerType as "prompt" | "modifier",
         innerText: p.innerText,
         order: p.order,
@@ -519,14 +520,146 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     broadcast(io, session);
   });
 
-  // ---- RuLEEtte: host transfers a rule card between players ----
-  socket.on("host:roulette:transferCard", ({ hostToken, fromPlayerId, toPlayerId, cardId }, ack) => {
+  // ---- RuLEEtte: host gives a card between holders (player / host / golden rule) ----
+  socket.on("host:roulette:transferCard", ({ hostToken, from, to, cardId }, ack) => {
     const session = requireHostSession(socket, hostToken, ack);
     if (!session) return;
     const mode = rouletteMode(session);
     if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
-    const res = mode.transferCard(fromPlayerId, toPlayerId, cardId);
+    if (!validHolder(session, from) || !validHolder(session, to)) {
+      ack({ ok: false, message: "Unknown player" }); return;
+    }
+    const res = mode.transferCard(from, to, cardId);
     if (!res.ok) { ack({ ok: false, message: res.message ?? "Transfer failed" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host sets/clears the Golden Rule ----
+  socket.on("host:roulette:setGoldenRule", ({ hostToken, text, flipText }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const trimmed = text?.trim() ? text.trim() : null;
+    mode.setGoldenRule(trimmed, flipText?.trim() || undefined);
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host names themselves ----
+  socket.on("host:roulette:setHostName", ({ hostToken, name }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    mode.setHostName(name ?? "");
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: host spins as a contestant (rules attach to the host seat) ----
+  socket.on("host:roulette:spin", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const res = mode.hostSpin();
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot spin" }); return; }
+    ack({ ok: true, slotIndex: res.slotIndex, targetRotation: res.targetRotation, spinNonce: res.spinNonce });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: LEFT (pass one card left per player) ----
+  socket.on("host:roulette:left", ({ hostToken, picks }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    const res = mode.left(picks ?? {});
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "LEFT failed" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: CLONE ----
+  socket.on("host:roulette:clone", ({ hostToken, source, cardId, target }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    if (!validHolder(session, source) || !validHolder(session, target)) {
+      ack({ ok: false, message: "Unknown player" }); return;
+    }
+    const res = mode.clone(source, cardId, target);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Clone failed" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: FLIP ----
+  socket.on("host:roulette:flip", ({ hostToken, holder, cardId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    if (!validHolder(session, holder)) { ack({ ok: false, message: "Unknown player" }); return; }
+    const res = mode.flip(holder, cardId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Flip failed" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: SWAP ----
+  socket.on("host:roulette:swap", ({ hostToken, a, aCardId, b, bCardId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    if (!validHolder(session, a) || !validHolder(session, b)) {
+      ack({ ok: false, message: "Unknown player" }); return;
+    }
+    const res = mode.swap(a, aCardId, b, bCardId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Swap failed" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: AUSTRALIA ----
+  socket.on("host:roulette:australia", ({ hostToken }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    mode.australia();
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: FREAKY FRIDAY ----
+  socket.on("host:roulette:freakyFriday", ({ hostToken, aPlayerId, bPlayerId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    if (!session.getPlayer(aPlayerId) || !session.getPlayer(bPlayerId)) {
+      ack({ ok: false, message: "Player not found" }); return;
+    }
+    const res = mode.freakyFriday(aPlayerId, bPlayerId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Freaky Friday failed" }); return; }
+    ack({ ok: true });
+    broadcast(io, session);
+  });
+
+  // ---- RuLEEtte: SHRED ----
+  socket.on("host:roulette:shred", ({ hostToken, holder, cardId }, ack) => {
+    const session = requireHostSession(socket, hostToken, ack);
+    if (!session) return;
+    const mode = rouletteMode(session);
+    if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
+    if (!validHolder(session, holder)) { ack({ ok: false, message: "Unknown player" }); return; }
+    const res = mode.shred(holder, cardId);
+    if (!res.ok) { ack({ ok: false, message: res.message ?? "Shred failed" }); return; }
     ack({ ok: true });
     broadcast(io, session);
   });
@@ -592,6 +725,12 @@ function jackpardyMode(session: GameSession): JackpardyMode | null {
 /** Narrow the session's mode to RouletteMode, or null if no RuLEEtte game is active. */
 function rouletteMode(session: GameSession): RouletteMode | null {
   return session.mode instanceof RouletteMode ? session.mode : null;
+}
+
+/** A holder is valid if it's the host/golden seat, or a real player in this session. */
+function validHolder(session: GameSession, holder: RouletteHolder): boolean {
+  if (holder.kind === "player") return !!session.getPlayer(holder.id);
+  return true;
 }
 
 /** Load a board from the DB and map it to the shared JackpardyBoard shape. */
