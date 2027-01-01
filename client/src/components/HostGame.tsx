@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type {
   BoardSummary,
   JackpardyView,
+  RouletteView,
   Player,
   BuzzerState,
   CategoryWithQuestions,
@@ -10,6 +11,7 @@ import type {
 import { api, getToken } from "../api.js";
 import { useSession } from "../useSession.js";
 import { rankedPlayers } from "../scoring.js";
+import { HostRoulette } from "./HostRoulette.js";
 
 /**
  * Host's Jackpardy game panel (PR 5a). Shown on the host Session tab once a session
@@ -26,15 +28,20 @@ export function HostGame({
   players,
 }: {
   session: ReturnType<typeof useSession>;
-  game: JackpardyView | null;
+  game: JackpardyView | RouletteView | null;
   buzzer: BuzzerState;
   players: Player[];
 }) {
   const hostToken = getToken() ?? "";
 
-  // No game configured yet: show the rounds + Final setup.
+  // RuLEEtte is active: its own host control panel.
+  if (game?.mode === "roulette") {
+    return <HostRoulette session={session} game={game} players={players} hostToken={hostToken} />;
+  }
+
+  // No game configured yet: pick a mode (Jackpardy rounds setup, or start RuLEEtte).
   if (!game) {
-    return <RoundsSetup session={session} hostToken={hostToken} />;
+    return <ModePicker session={session} hostToken={hostToken} />;
   }
 
   // Final Jackpardy.
@@ -62,6 +69,61 @@ export function HostGame({
 
   // Board phase: the clickable grid.
   return <HostBoard session={session} game={game} hostToken={hostToken} />;
+}
+
+/**
+ * Pre-game mode picker. Jackpardy is the default (its board/Final setup is shown
+ * inline); RuLEEtte loads the authored positions onto the wheel and starts at once.
+ */
+function ModePicker({
+  session,
+  hostToken,
+}: {
+  session: ReturnType<typeof useSession>;
+  hostToken: string;
+}) {
+  const [mode, setMode] = useState<"jackpardy" | "roulette">("jackpardy");
+  const [error, setError] = useState<string | null>(null);
+
+  async function startRoulette() {
+    setError(null);
+    const res = await session.rouletteStart(hostToken);
+    if (!res.ok) setError(res.message);
+  }
+
+  return (
+    <div className="stack">
+      <div className="card stack">
+        <h2>Choose a game</h2>
+        <div className="tabs" style={{ marginBottom: 0 }}>
+          <button
+            className={`tab ${mode === "jackpardy" ? "active" : ""}`}
+            onClick={() => setMode("jackpardy")}
+          >
+            Jackpardy
+          </button>
+          <button
+            className={`tab ${mode === "roulette" ? "active" : ""}`}
+            onClick={() => setMode("roulette")}
+          >
+            RuLEEtte
+          </button>
+        </div>
+        {mode === "roulette" && (
+          <>
+            {error && <div className="error">{error}</div>}
+            <p className="muted">
+              Loads the positions you authored in the <strong>RuLEEtte</strong> tab onto
+              the wheel (plus a Game End slot) and starts the game. The wheel shows on the
+              board display; players spin from their phones when you unlock them.
+            </p>
+            <button className="btn" onClick={startRoulette}>Start RuLEEtte</button>
+          </>
+        )}
+      </div>
+      {mode === "jackpardy" && <RoundsSetup session={session} hostToken={hostToken} />}
+    </div>
+  );
 }
 
 /** Up-front setup: pick round 1, optional round 2, optional Final question. */

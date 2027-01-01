@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Player, BuzzerState, Ack, FinalView } from "@jackpardy/shared";
+import type { Player, BuzzerState, Ack, FinalView, RouletteView } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
 import { Scoreboard } from "./Scoreboard.js";
 
@@ -226,6 +226,11 @@ function Lobby({
           </div>
         </div>
       </div>
+      {/* RuLEEtte: the player's cards + a SPIN button gated by their turn. */}
+      {started && snap.game?.mode === "roulette" && (
+        <RoulettePlayer session={session} game={snap.game} myId={myId} />
+      )}
+
       {started && snap.game?.phase === "clue" && snap.game.activeClue && (
         <div className="card stack" style={{ textAlign: "center" }}>
           <div className="row-wrap" style={{ justifyContent: "center" }}>
@@ -256,8 +261,10 @@ function Lobby({
         />
       )}
 
-      {/* Buzzer only during normal board clues (not Daily Double, not Final). */}
+      {/* Buzzer only during normal Jackpardy board clues (not Daily Double, not Final,
+          not RuLEEtte). */}
       {started &&
+        snap.game?.mode !== "roulette" &&
         snap.game?.phase !== "final" &&
         !(snap.game?.phase === "clue" && snap.game.activeClue?.isDailyDouble) && (
           <Buzzer buzzer={snap.buzzer} myId={myId} onBuzz={() => session.buzz()} />
@@ -468,6 +475,100 @@ function FinalPlayer({
       {final.phase === "reveal" && (
         <p className="muted">Answers are locked. Watch the board for results!</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * RuLEEtte on the player's phone: their accumulated cards (rules + modifiers) and a
+ * single large SPIN button, enabled only when the host has unlocked them (canSpin).
+ * The SERVER decides the landing; the button disables on tap and while a spin is in
+ * flight, and the result shows on the board (per the design, the phone is a controller).
+ */
+function RoulettePlayer({
+  session,
+  game,
+  myId,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: RouletteView;
+  myId: string | null;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const me = myId ? game.players.find((p) => p.id === myId) ?? null : null;
+  const canSpin = !!me?.canSpin;
+  const gameOver = game.phase === "gameover";
+  const spinning = game.phase === "spinning";
+
+  async function spin() {
+    if (!canSpin || busy) return;
+    setBusy(true);
+    setError(null);
+    if (navigator.vibrate) navigator.vibrate(40);
+    try {
+      const res = await session.rouletteSpin();
+      if (!res.ok) setError(res.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Result headline (from the board's authoritative result) for quick feedback.
+  const resultText =
+    game.result && (game.phase === "revealed" || game.phase === "gameover")
+      ? game.result.kind === "end"
+        ? "GAME END"
+        : game.result.text
+      : null;
+
+  let label = "Waiting for host…";
+  if (gameOver) label = "Game over";
+  else if (canSpin && (busy || spinning)) label = "Spinning…";
+  else if (canSpin) label = "SPIN";
+  else if (spinning) label = "Spinning…";
+
+  return (
+    <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+      <h2 style={{ margin: 0 }}>RuLEEtte</h2>
+      {error && <div className="error">{error}</div>}
+
+      {resultText && (
+        <div className="row-wrap" style={{ justifyContent: "center" }}>
+          <span className="pill gold">{gameOver ? "Final spin" : "Last result"}</span>
+          <strong>{resultText}</strong>
+        </div>
+      )}
+
+      <button
+        type="button"
+        className={`buzzer ${canSpin && !busy && !spinning ? "live" : "waiting"}`}
+        onClick={spin}
+        disabled={!canSpin || busy || spinning || gameOver}
+        aria-label="Spin the wheel"
+      >
+        {label}
+      </button>
+      {!canSpin && !gameOver && (
+        <p className="muted" style={{ margin: 0 }}>Watch the board — the host unlocks one spinner at a time.</p>
+      )}
+
+      {/* Your cards (rules + modifiers you've collected). */}
+      <div className="stack" style={{ width: "100%", alignItems: "flex-start" }}>
+        <strong>Your cards</strong>
+        {me && me.cards.length > 0 ? (
+          <div className="row-wrap">
+            {me.cards.map((c) => (
+              <span key={c.id} className={`pill ${c.kind === "rule" ? "gold" : ""}`}>
+                {c.text}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="muted">No rules yet — spin to collect them.</span>
+        )}
+      </div>
     </div>
   );
 }

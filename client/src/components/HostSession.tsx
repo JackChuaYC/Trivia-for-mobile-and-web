@@ -111,7 +111,7 @@ export function HostSession() {
       {/* Step 1 (pre-start): configure the boards/Final — shown FIRST, above the
           room code + players, since it's the host's first action. */}
       {!started && snap && (
-        <HostGameSetup session={s} game={snap.game} hostToken={hostToken} />
+        <HostGameSetup session={s} game={snap.game} />
       )}
 
       <div className="grid-2">
@@ -187,18 +187,29 @@ export function HostSession() {
   );
 }
 
-/** Pre-start: shows RoundsSetup until configured, then a 'ready' summary. */
+/** Pre-start: shows the mode picker until configured, then a 'ready' summary. */
 function HostGameSetup({
   session,
   game,
-  hostToken,
 }: {
   session: ReturnType<typeof useSession>;
-  game: import("@jackpardy/shared").JackpardyView | null;
-  hostToken: string;
+  game: import("@jackpardy/shared").JackpardyView | import("@jackpardy/shared").RouletteView | null;
 }) {
   if (!game) {
     return <HostGame session={session} game={null} buzzer={{ phase: "idle", winnerId: null, order: [], lockedOut: [] }} players={[]} />;
+  }
+  // RuLEEtte was chosen: it's live immediately (no board to preview). The controls
+  // appear below once the session starts; here just note it's ready.
+  if (game.mode === "roulette") {
+    return (
+      <div className="card stack">
+        <h2 style={{ margin: 0 }}>RuLEEtte ready</h2>
+        <p className="muted">
+          The wheel is loaded ({game.slots.length} slots incl. Game End). Press
+          “Start game” above when players are in, then unlock a player to spin.
+        </p>
+      </div>
+    );
   }
   return (
     <div className="card stack">
