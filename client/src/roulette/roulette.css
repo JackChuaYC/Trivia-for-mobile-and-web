@@ -242,9 +242,10 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--r-ink);               /* dark ink reads on the bright teal */
+  color: var(--r-white);
   font-size: clamp(0.9rem, 1.4vw, 1.2rem);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); /* tiny lift for crispness */
+  /* Shadow gives the white label definition against the bright teal. */
+  text-shadow: 0 2px 4px rgba(42, 26, 20, 0.55), 0 0 2px rgba(42, 26, 20, 0.7);
 }
 .roulette-result {
   width: 100%;
@@ -270,13 +271,14 @@
   display: grid;
   place-items: center;
   padding: 0.7em 0.9em;
-  background: rgba(42, 26, 20, 0.14);          /* warm ink tint → text reads */
+  background: rgba(42, 26, 20, 0.14);          /* subtle ink tint behind the text */
   border: 3px dashed rgba(42, 26, 20, 0.45);
   border-radius: var(--r-radius);
-  color: var(--r-ink);
+  color: var(--r-white);
   font-family: var(--r-display);
   font-weight: 800;
   font-size: clamp(1.1rem, 2vw, 1.6rem);
+  text-shadow: 0 2px 4px rgba(42, 26, 20, 0.55), 0 0 2px rgba(42, 26, 20, 0.7);
 }
 @keyframes r-pop {
   0% { transform: scale(0.6); opacity: 0; }
