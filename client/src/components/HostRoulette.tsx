@@ -103,13 +103,18 @@ export function HostRoulette({
               className="list-item"
               style={isActive ? { outline: "2px solid var(--gold)", borderRadius: "var(--radius)" } : undefined}
             >
-              {/* Row 1: identity + score + spin unlock */}
+              {/* Row 1: identity + score */}
               <div className="row-wrap" style={{ alignItems: "center" }}>
                 <span className={`status-dot ${p.connected ? "on" : "off"}`} />
                 <span style={{ fontWeight: 600 }}>{p.name}</span>
                 {isActive && <span className="pill live">their turn</span>}
                 <span className="pill gold">{p.score} pts</span>
-                <div className="spacer" />
+              </div>
+
+              {/* Row 2: controls on ONE line — Unlock + +1 / -1 / Set… — wrapping only
+                  on narrow screens (row-wrap = flex-wrap). Kick lives in the Players
+                  roster, away from these gameplay controls. */}
+              <div className="row-wrap" style={{ marginTop: 6, alignItems: "center" }}>
                 {!gameOver && (
                   <button
                     className={`btn small ${isActive ? "" : "secondary"}`}
@@ -119,11 +124,6 @@ export function HostRoulette({
                     {isActive ? "Unlocked" : "Unlock to spin"}
                   </button>
                 )}
-              </div>
-
-              {/* Row 2: scoring (+1 / -1 / Set…). Kick lives in the Players roster,
-                  away from these gameplay controls. */}
-              <div className="row-wrap" style={{ marginTop: 6 }}>
                 <button className="btn small" onClick={() => adjust(p.id, 1)}>+1</button>
                 <button className="btn danger small" onClick={() => adjust(p.id, -1)}>-1</button>
                 <button className="btn secondary small" onClick={() => setExact(p)}>Set…</button>
