@@ -51,6 +51,14 @@ export interface RouletteStageProps {
     name: string;
     cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier"; isFlipped?: boolean; isHostRule?: boolean }[];
   };
+  /**
+   * When provided (player phone), shows an "Accuse" button on each nameplate the viewer
+   * may accuse: every player except `accuseSelfId`, and the host if `hostAccusable`.
+   * The callback receives the holder id ("host" for the host seat).
+   */
+  onAccuse?: (holderId: string) => void;
+  accuseSelfId?: string | null;
+  hostAccusable?: boolean;
 }
 
 /** Map a live RouletteSlot's kind to its wheel segment color + ink. */
@@ -107,6 +115,9 @@ export function RouletteStage({
   goldenRule,
   australiaActive = false,
   host,
+  onAccuse,
+  accuseSelfId,
+  hostAccusable = false,
 }: RouletteStageProps) {
   return (
     <div className="roulette-theme">
@@ -184,6 +195,15 @@ export function RouletteStage({
                   {p.score !== undefined && (
                     <span className="roulette-score">{p.score}</span>
                   )}
+                  {onAccuse && p.id !== accuseSelfId && (
+                    <button
+                      type="button"
+                      className="roulette-accuse-btn"
+                      onClick={() => onAccuse(p.id)}
+                    >
+                      Accuse
+                    </button>
+                  )}
                 </div>
                 <div className="roulette-cards">
                   {p.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
@@ -204,6 +224,15 @@ export function RouletteStage({
                   <span className="roulette-avatar" aria-hidden="true" />
                   <span className="roulette-name">{host.name}</span>
                   <span className="roulette-host-tag">HOST</span>
+                  {onAccuse && hostAccusable && (
+                    <button
+                      type="button"
+                      className="roulette-accuse-btn"
+                      onClick={() => onAccuse("host")}
+                    >
+                      Accuse
+                    </button>
+                  )}
                 </div>
                 <div className="roulette-cards">
                   {host.cards.length === 0 && <span className="roulette-card">No rules yet</span>}
@@ -327,10 +356,17 @@ const SPIN_SETTLE_MS = 4300;
 export function LiveRouletteStage({
   view,
   action,
+  onAccuse,
+  accuseSelfId,
+  hostAccusable,
 }: {
   view: import("@jackpardy/shared").RouletteView;
   /** Optional control rendered in the center column (e.g. the player's SPIN button). */
   action?: React.ReactNode;
+  /** Player phone: accuse a holder (shows an Accuse button per eligible nameplate). */
+  onAccuse?: (holderId: string) => void;
+  accuseSelfId?: string | null;
+  hostAccusable?: boolean;
 }) {
   const reduced =
     typeof window !== "undefined" &&
@@ -409,6 +445,9 @@ export function LiveRouletteStage({
       action={action}
       goldenRule={displayView.goldenRule}
       australiaActive={displayView.australiaActive}
+      onAccuse={onAccuse}
+      accuseSelfId={accuseSelfId}
+      hostAccusable={hostAccusable}
       host={{
         name: displayView.hostName,
         cards: displayView.hostCards.map((c) => ({

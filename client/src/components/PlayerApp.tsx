@@ -508,12 +508,19 @@ function RoulettePlayer({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The holder currently being accused (opens the rule-picker pop-up), or null.
+  const [accuseTarget, setAccuseTarget] = useState<string | null>(null);
+  const [accuseMsg, setAccuseMsg] = useState<string | null>(null);
 
   const me = myId ? game.players.find((p) => p.id === myId) ?? null : null;
   const canSpin = !!me?.canSpin;
   const gameOver = game.phase === "gameover";
   const spinning = game.phase === "spinning";
   const disabled = !canSpin || busy || spinning || gameOver;
+
+  // The host is accusable only once they hold an EXTRA rule beyond "Host the show"
+  // (the secret-swappable mechanic — players don't know why it appears).
+  const hostAccusable = game.hostCards.length > 1;
 
   async function spin() {
     if (disabled) return;
@@ -533,6 +540,24 @@ function RoulettePlayer({
   else if (busy || spinning) label = "SPINNING…";
   else if (canSpin) label = "SPIN";
 
+  // Resolve the holder being accused (a player or the host seat) + their rule cards.
+  const target =
+    accuseTarget === "host"
+      ? { id: "host", name: game.hostName, cards: game.hostCards }
+      : accuseTarget
+        ? (() => {
+            const p = game.players.find((pp) => pp.id === accuseTarget);
+            return p ? { id: p.id, name: p.name, cards: p.cards } : null;
+          })()
+        : null;
+
+  async function accuseRule(ruleId: string) {
+    if (!accuseTarget) return;
+    const res = await session.rouletteAccuse(accuseTarget, ruleId);
+    setAccuseTarget(null);
+    setAccuseMsg(res.ok ? "Accusation sent to the host." : res.message);
+  }
+
   const action = (
     <div className="stack" style={{ alignItems: "center", gap: 10, width: "100%" }}>
       {error && <div className="error">{error}</div>}
@@ -549,103 +574,83 @@ function RoulettePlayer({
       {!canSpin && !gameOver && (
         <span className="roulette-prompt-label">Host unlocks one spinner at a time</span>
       )}
-      {!gameOver && <AccusePanel session={session} game={game} myId={myId} />}
+      {accuseMsg && <span className="roulette-accuse-msg">{accuseMsg}</span>}
     </div>
   );
 
-  return <LiveRouletteStage view={game} action={action} />;
+  return (
+    <>
+      <LiveRouletteStage
+        view={game}
+        action={action}
+        onAccuse={gameOver ? undefined : (id) => { setAccuseMsg(null); setAccuseTarget(id); }}
+        accuseSelfId={myId}
+        hostAccusable={hostAccusable}
+      />
+      {target && (
+        <AccuseModal
+          targetName={target.name}
+          cards={target.cards}
+          golden={game.goldenRule.text ? game.goldenRule.text : null}
+          onPick={accuseRule}
+          onClose={() => setAccuseTarget(null)}
+        />
+      )}
+    </>
+  );
 }
 
 /**
- * Player accusation panel (phone). Pick another player → tap the rule you say they
- * broke → it's sent to the host to judge. Call-outs are a player action; the host
- * adjudicates valid/false and scores ±1.
+ * Pop-up: the accuser picks which rule the target broke. Tapping a rule submits the
+ * accusation to the host. Can cite one of the target's cards or the Golden Rule.
  */
-function AccusePanel({
-  session,
-  game,
-  myId,
+function AccuseModal({
+  targetName,
+  cards,
+  golden,
+  onPick,
+  onClose,
 }: {
-  session: ReturnType<typeof useSession>;
-  game: RouletteView;
-  myId: string | null;
+  targetName: string;
+  cards: RouletteView["players"][number]["cards"];
+  golden: string | null;
+  onPick: (ruleId: string) => void;
+  onClose: () => void;
 }) {
-  const [accusedId, setAccusedId] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const others = game.players.filter((p) => p.id !== myId);
-  const accused = accusedId ? game.players.find((p) => p.id === accusedId) ?? null : null;
-
-  async function accuse(ruleId: string) {
-    if (!accusedId || busy) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      const res = await session.rouletteAccuse(accusedId, ruleId);
-      setMsg(res.ok ? "Accusation sent to the host." : res.message);
-      if (res.ok) setAccusedId(null);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (others.length === 0) return null;
-
   return (
-    <div className="roulette-theme" style={{ width: "100%" }}>
-      <div className="roulette-accuse">
-        <div className="roulette-accuse-title">Call out a player</div>
-        {msg && <div className="roulette-accuse-msg">{msg}</div>}
-        {/* Step 1: pick who. */}
-        <div className="roulette-accuse-row">
-          {others.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={`btn small ${accusedId === p.id ? "" : "secondary"}`}
-              onClick={() => { setAccusedId(accusedId === p.id ? null : p.id); setMsg(null); }}
-              aria-pressed={accusedId === p.id}
-            >
-              {p.name}
-            </button>
-          ))}
-        </div>
-        {/* Step 2: tap the rule they broke. */}
-        {accused && (
-          <div className="stack" style={{ gap: 4, marginTop: 6 }}>
-            <span className="roulette-accuse-hint">
-              Tap the rule {accused.name} broke:
-            </span>
-            {accused.cards.length === 0 ? (
-              <span className="roulette-accuse-hint">{accused.name} has no rules yet.</span>
-            ) : (
-              <div className="roulette-cards">
-                {accused.cards.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`roulette-card ${c.kind} ${c.isHostRule ? "host-rule" : ""}`}
-                    onClick={() => accuse(c.id)}
-                    disabled={busy}
-                  >
-                    {c.text}
-                  </button>
-                ))}
-                {game.goldenRule.text && (
-                  <button
-                    type="button"
-                    className="roulette-card rule"
-                    onClick={() => accuse("golden")}
-                    disabled={busy}
-                  >
-                    {game.goldenRule.text} (Golden)
-                  </button>
-                )}
-              </div>
+    <div
+      className="roulette-theme roulette-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Accuse ${targetName}`}
+      onClick={onClose}
+    >
+      <div className="roulette-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="roulette-accuse-title">Accuse {targetName} of breaking…</div>
+        {cards.length === 0 && !golden ? (
+          <span className="roulette-accuse-hint">{targetName} has no rules to cite.</span>
+        ) : (
+          <div className="roulette-cards">
+            {cards.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`roulette-card ${c.kind} ${c.isHostRule ? "host-rule" : ""}`}
+                onClick={() => onPick(c.id)}
+              >
+                {c.text}
+              </button>
+            ))}
+            {golden && (
+              <button type="button" className="roulette-card rule" onClick={() => onPick("golden")}>
+                {golden} (Golden)
+              </button>
             )}
           </div>
         )}
+        <button className="btn secondary small" style={{ marginTop: 10 }} onClick={onClose}>
+          Cancel
+        </button>
       </div>
     </div>
   );

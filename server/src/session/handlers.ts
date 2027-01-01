@@ -578,13 +578,14 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     const mode = rouletteMode(session);
     if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
     const accuser = session.getPlayer(socket.data.playerId!);
-    const accused = session.getPlayer(accusedId);
-    if (!accuser || !accused) { ack({ ok: false, message: "Player not found" }); return; }
-    const res = mode.submitAccusation(
-      { id: accuser.id, name: accuser.name },
-      { id: accused.id, name: accused.name },
-      ruleId
-    );
+    if (!accuser) { ack({ ok: false, message: "Player not found" }); return; }
+    // The accused is another player, or the host seat ("host").
+    const accused =
+      accusedId === "host"
+        ? { id: "host", name: mode.hostDisplayName() }
+        : (() => { const p = session.getPlayer(accusedId); return p ? { id: p.id, name: p.name } : null; })();
+    if (!accused) { ack({ ok: false, message: "Player not found" }); return; }
+    const res = mode.submitAccusation({ id: accuser.id, name: accuser.name }, accused, ruleId);
     if (!res.ok) { ack({ ok: false, message: res.message ?? "Could not submit" }); return; }
     ack({ ok: true });
     broadcast(io, session);
@@ -598,8 +599,12 @@ export function registerSessionHandlers(io: IO, socket: AppSocket): void {
     if (!mode) { ack({ ok: false, message: "No RuLEEtte game active" }); return; }
     const res = mode.resolveAccusation(accusationId, !!valid);
     if (!res.ok) { ack({ ok: false, message: res.message ?? "Cannot resolve" }); return; }
-    if (res.accuserId && typeof res.delta === "number") {
-      session.adjustScore(res.accuserId, res.delta);
+    // Apply score deltas; the host seat ("host") has no score so it's skipped.
+    if (res.accuserId && res.accuserId !== "host" && res.accuserDelta) {
+      session.adjustScore(res.accuserId, res.accuserDelta);
+    }
+    if (res.accusedId && res.accusedId !== "host" && res.accusedDelta) {
+      session.adjustScore(res.accusedId, res.accusedDelta);
     }
     ack({ ok: true });
     broadcast(io, session);

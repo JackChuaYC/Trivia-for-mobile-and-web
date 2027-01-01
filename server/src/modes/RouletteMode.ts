@@ -232,6 +232,11 @@ export class RouletteMode implements GameMode {
     this.hostName = name.trim() || "Host";
   }
 
+  /** The host's current display name. */
+  hostDisplayName(): string {
+    return this.hostName;
+  }
+
   /** Append an entry to the activity log (capped). */
   private log(kind: RouletteEvent["kind"], text: string): void {
     this.events.push({ id: crypto.randomUUID(), at: new Date().toISOString(), text, kind });
@@ -251,9 +256,11 @@ export class RouletteMode implements GameMode {
     ruleId: string
   ): { ok: boolean; message?: string } {
     if (accuser.id === accused.id) return { ok: false, message: "You can't accuse yourself." };
-    // Find the cited rule's text on the accused (their cards or the golden rule).
+    // Find the cited rule's text on the accused. The accused can be a player, the host
+    // seat (id "host"), or the Golden Rule (ruleId "golden").
     let ruleText: string | null = null;
     if (ruleId === "golden") ruleText = this.mech.goldenRule?.text ?? null;
+    else if (accused.id === "host") ruleText = this.mech.hostCards.find((c) => c.id === ruleId)?.text ?? null;
     else ruleText = this.cardsFor(accused.id).find((c) => c.id === ruleId)?.text ?? null;
     if (ruleText === null) return { ok: false, message: "That rule is no longer on that player." };
 
@@ -270,25 +277,31 @@ export class RouletteMode implements GameMode {
   }
 
   /**
-   * Host adjudicates a queued accusation. Scoring is fixed: VALID → +1 to the accuser;
-   * FALSE → -1 to the accuser. The accused is not scored. Returns the accuser's id +
-   * delta for the session to apply, and removes the accusation from the queue.
+   * Host adjudicates a queued accusation.
+   *   VALID → accuser +1 and accused -1.
+   *   FALSE → accuser -1 (the accused is unaffected).
+   * The host seat ("host") carries no score, so any delta targeting it is skipped by the
+   * caller. Returns the score deltas to apply and removes the accusation from the queue.
    */
   resolveAccusation(accusationId: string, valid: boolean): {
     ok: boolean;
     message?: string;
     accuserId?: string;
-    delta?: number;
+    accusedId?: string;
+    accuserDelta?: number;
+    accusedDelta?: number;
   } {
     const idx = this.pendingAccusations.findIndex((a) => a.id === accusationId);
     if (idx === -1) return { ok: false, message: "Accusation not found" };
     const [acc] = this.pendingAccusations.splice(idx, 1);
-    const delta = valid ? 1 : -1;
+    const accuserDelta = valid ? 1 : -1;
+    const accusedDelta = valid ? -1 : 0;
     this.log(
       "accusation",
-      `${acc.accuserName} accused ${acc.accusedName} of "${acc.ruleText}" — ${valid ? "VALID (+1)" : "FALSE (-1)"}`
+      `${acc.accuserName} accused ${acc.accusedName} of "${acc.ruleText}" — ` +
+        (valid ? `VALID (${acc.accuserName} +1, ${acc.accusedName} -1)` : `FALSE (${acc.accuserName} -1)`)
     );
-    return { ok: true, accuserId: acc.accuserId, delta };
+    return { ok: true, accuserId: acc.accuserId, accusedId: acc.accusedId, accuserDelta, accusedDelta };
   }
 
   // ---- Spin (server-authoritative) ----

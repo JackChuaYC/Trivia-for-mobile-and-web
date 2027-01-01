@@ -49,22 +49,40 @@ describe("accusations", () => {
     expect(mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, "ghost").ok).toBe(false);
   });
 
-  it("valid → +1 accuser; false → -1 accuser; and the queue clears", () => {
+  it("valid → accuser +1 & accused -1; false → accuser -1 only; queue clears", () => {
     const mode = new RouletteMode([pos("p1", "No names")]);
     const ruleId = giveRule(mode, "b");
     mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, ruleId);
     const acc = mode.view({ isHost: true }, players).pendingAccusations[0];
 
     const valid = mode.resolveAccusation(acc.id, true);
-    expect(valid).toMatchObject({ ok: true, accuserId: "a", delta: 1 });
+    expect(valid).toMatchObject({
+      ok: true,
+      accuserId: "a",
+      accusedId: "b",
+      accuserDelta: 1,
+      accusedDelta: -1,
+    });
     expect(mode.view({ isHost: true }, players).pendingAccusations).toHaveLength(0);
 
-    // A second accusation resolved false → -1.
+    // A second accusation resolved false → accuser -1, accused unaffected.
     const ruleId2 = giveRule(mode, "b");
     mode.submitAccusation({ id: "a", name: "Ana" }, { id: "b", name: "Ben" }, ruleId2);
     const acc2 = mode.view({ isHost: true }, players).pendingAccusations[0];
     const falseRes = mode.resolveAccusation(acc2.id, false);
-    expect(falseRes).toMatchObject({ ok: true, accuserId: "a", delta: -1 });
+    expect(falseRes).toMatchObject({ ok: true, accuserId: "a", accuserDelta: -1, accusedDelta: 0 });
+  });
+
+  it("can accuse the host seat (no score change on the host)", () => {
+    const mode = new RouletteMode([pos("p1", "A rule")]);
+    mode.view({ isHost: true }, players);
+    // Host starts with "Host the show"; cite it.
+    const hostCardId = mode.view({ isHost: true }, players).hostCards[0].id;
+    const res = mode.submitAccusation({ id: "a", name: "Ana" }, { id: "host", name: "Host" }, hostCardId);
+    expect(res.ok).toBe(true);
+    const acc = mode.view({ isHost: true }, players).pendingAccusations[0];
+    const resolved = mode.resolveAccusation(acc.id, true);
+    expect(resolved).toMatchObject({ ok: true, accuserId: "a", accusedId: "host", accuserDelta: 1, accusedDelta: -1 });
   });
 
   it("a game-changer inner attaches NO card and surfaces the modifier for the host", () => {
