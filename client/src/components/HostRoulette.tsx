@@ -391,8 +391,7 @@ function CardButtons({
           <button
             key={c.id}
             type="button"
-            className={`roulette-card ${c.kind}`}
-            style={{ cursor: "pointer", outline: selectedId === c.id ? "3px solid var(--r-ink)" : "none", outlineOffset: 2 }}
+            className={`roulette-card ${c.kind} ${selectedId === c.id ? "selected" : ""}`}
             onClick={() => onPick(c.id)}
             aria-pressed={selectedId === c.id}
           >
@@ -592,8 +591,7 @@ function LeftFlow({
               <div className="roulette-cards">
                 <button
                   type="button"
-                  className="btn secondary small"
-                  style={{ opacity: picks[pv.id] ? 0.6 : 1 }}
+                  className={`btn small ${picks[pv.id] == null ? "" : "secondary"}`}
                   onClick={() => setPicks({ ...picks, [pv.id]: null })}
                 >
                   Pass nothing
@@ -602,9 +600,9 @@ function LeftFlow({
                   <button
                     key={c.id}
                     type="button"
-                    className={`roulette-card ${c.kind}`}
-                    style={{ cursor: "pointer", outline: picks[pv.id] === c.id ? "3px solid var(--r-ink)" : "none", outlineOffset: 2 }}
+                    className={`roulette-card ${c.kind} ${picks[pv.id] === c.id ? "selected" : ""}`}
                     onClick={() => setPicks({ ...picks, [pv.id]: c.id })}
+                    aria-pressed={picks[pv.id] === c.id}
                   >
                     {c.text}
                   </button>

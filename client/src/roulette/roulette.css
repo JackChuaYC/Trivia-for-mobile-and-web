@@ -408,6 +408,23 @@
 /* A flipped (inverted) rule: dashed outline marks it's been turned. */
 .roulette-card.flipped { border-style: dashed; font-style: italic; }
 
+/* A card rendered as a selectable button (host pickers). */
+button.roulette-card { cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease; }
+button.roulette-card:hover { transform: translateY(-1px); }
+/* The SELECTED card: unmistakable — thick dark ring offset from the card's own border,
+   a lift, and a check. High contrast against the light card tints. */
+button.roulette-card.selected {
+  outline: 3px solid var(--r-ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--r-yellow), 4px 5px 0 var(--r-ink);
+  transform: translateY(-2px);
+  font-weight: 800;
+}
+button.roulette-card.selected::after {
+  content: " ✓";
+  font-weight: 900;
+}
+
 /* ---- Narrow screens: the 3-column stage is a big-screen composition; on small
    widths fall back to a scrollable stack so it stays usable. The player PHONE view is
    a separate (vertical) component, not this stage. ---- */
