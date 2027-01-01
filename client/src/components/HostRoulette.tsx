@@ -68,6 +68,9 @@ export function HostRoulette({
         </p>
       )}
 
+      {/* Player-submitted accusations awaiting adjudication — surfaced at the top. */}
+      <AccusationQueue session={session} game={game} hostToken={hostToken} setError={setError} />
+
       {/* Turn gating header. */}
       {!gameOver && (
         <div className="row">
@@ -156,7 +159,74 @@ export function HostRoulette({
           <GoldenRule session={session} game={game} hostToken={hostToken} />
         </div>
       </details>
+
+      {/* Activity log. */}
+      <EventLog events={game.events} />
     </div>
+  );
+}
+
+/** Player-submitted accusations the host adjudicates (valid → +1 accuser, false → -1). */
+function AccusationQueue({
+  session,
+  game,
+  hostToken,
+  setError,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: RouletteView;
+  hostToken: string;
+  setError: (m: string | null) => void;
+}) {
+  const queue = game.pendingAccusations;
+  if (queue.length === 0) return null;
+
+  async function resolve(id: string, valid: boolean) {
+    setError(null);
+    const r = await session.rouletteResolveAccusation(hostToken, id, valid);
+    if (!r.ok) setError(r.message);
+  }
+
+  return (
+    <div className="stack" style={{ border: "2px solid var(--gold)", borderRadius: "var(--radius)", padding: 10 }}>
+      <strong>Accusations to judge ({queue.length})</strong>
+      {queue.map((a) => (
+        <div key={a.id} className="list-item">
+          <div className="row-wrap" style={{ alignItems: "center" }}>
+            <span>
+              <strong>{a.accuserName}</strong> accuses <strong>{a.accusedName}</strong> of breaking
+              {" "}“{a.ruleText}”
+            </span>
+          </div>
+          <div className="row-wrap" style={{ marginTop: 6 }}>
+            <button className="btn small" onClick={() => resolve(a.id, true)}>
+              Valid (+1 {a.accuserName})
+            </button>
+            <button className="btn danger small" onClick={() => resolve(a.id, false)}>
+              False (-1 {a.accuserName})
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The host's activity log (most recent first). */
+function EventLog({ events }: { events: RouletteView["events"] }) {
+  if (events.length === 0) return null;
+  const recent = [...events].reverse();
+  return (
+    <details style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+      <summary className="muted" style={{ cursor: "pointer" }}>Activity log ({events.length})</summary>
+      <div className="stack" style={{ marginTop: 8, gap: 2, maxHeight: 220, overflowY: "auto" }}>
+        {recent.map((e) => (
+          <div key={e.id} className="muted" style={{ fontSize: "0.8rem" }}>
+            {e.text}
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 

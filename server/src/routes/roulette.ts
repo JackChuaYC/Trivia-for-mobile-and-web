@@ -35,7 +35,8 @@ rouletteRouter.post("/roulette/positions", async (req, res) => {
       rule: parsed.data.rule,
       flipText: parsed.data.flipText ?? null,
       innerType: parsed.data.innerType,
-      innerText: parsed.data.innerText,
+      innerText: parsed.data.innerText ?? "",
+      modifierId: parsed.data.modifierId ?? null,
       order: parsed.data.order ?? 0,
     },
   });

@@ -549,10 +549,106 @@ function RoulettePlayer({
       {!canSpin && !gameOver && (
         <span className="roulette-prompt-label">Host unlocks one spinner at a time</span>
       )}
+      {!gameOver && <AccusePanel session={session} game={game} myId={myId} />}
     </div>
   );
 
   return <LiveRouletteStage view={game} action={action} />;
+}
+
+/**
+ * Player accusation panel (phone). Pick another player → tap the rule you say they
+ * broke → it's sent to the host to judge. Call-outs are a player action; the host
+ * adjudicates valid/false and scores ±1.
+ */
+function AccusePanel({
+  session,
+  game,
+  myId,
+}: {
+  session: ReturnType<typeof useSession>;
+  game: RouletteView;
+  myId: string | null;
+}) {
+  const [accusedId, setAccusedId] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const others = game.players.filter((p) => p.id !== myId);
+  const accused = accusedId ? game.players.find((p) => p.id === accusedId) ?? null : null;
+
+  async function accuse(ruleId: string) {
+    if (!accusedId || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await session.rouletteAccuse(accusedId, ruleId);
+      setMsg(res.ok ? "Accusation sent to the host." : res.message);
+      if (res.ok) setAccusedId(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (others.length === 0) return null;
+
+  return (
+    <div className="roulette-theme" style={{ width: "100%" }}>
+      <div className="roulette-accuse">
+        <div className="roulette-accuse-title">Call out a player</div>
+        {msg && <div className="roulette-accuse-msg">{msg}</div>}
+        {/* Step 1: pick who. */}
+        <div className="roulette-accuse-row">
+          {others.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={`btn small ${accusedId === p.id ? "" : "secondary"}`}
+              onClick={() => { setAccusedId(accusedId === p.id ? null : p.id); setMsg(null); }}
+              aria-pressed={accusedId === p.id}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+        {/* Step 2: tap the rule they broke. */}
+        {accused && (
+          <div className="stack" style={{ gap: 4, marginTop: 6 }}>
+            <span className="roulette-accuse-hint">
+              Tap the rule {accused.name} broke:
+            </span>
+            {accused.cards.length === 0 ? (
+              <span className="roulette-accuse-hint">{accused.name} has no rules yet.</span>
+            ) : (
+              <div className="roulette-cards">
+                {accused.cards.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`roulette-card ${c.kind} ${c.isHostRule ? "host-rule" : ""}`}
+                    onClick={() => accuse(c.id)}
+                    disabled={busy}
+                  >
+                    {c.text}
+                  </button>
+                ))}
+                {game.goldenRule.text && (
+                  <button
+                    type="button"
+                    className="roulette-card rule"
+                    onClick={() => accuse("golden")}
+                    disabled={busy}
+                  >
+                    {game.goldenRule.text} (Golden)
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function teamName(snap: { teams: { id: string; name: string }[] }, id: string): string {

@@ -76,18 +76,29 @@ export const updateSlotSchema = z.object({
 });
 
 // ---- RuLEEtte positions (host-authored wheel content) ----
-export const rouletteInnerTypeSchema = z.enum(["prompt", "modifier"]);
+export const rouletteInnerTypeSchema = z.enum(["prompt", "modifier", "gamechanger"]);
+export const gameChangingModifierIdSchema = z.enum([
+  "left",
+  "clone",
+  "flip",
+  "swap",
+  "australia",
+  "freakyFriday",
+]);
 export const createRoulettePositionSchema = z.object({
   rule: z.string().min(1).max(280),
   flipText: z.string().max(280).optional().nullable(),
   innerType: rouletteInnerTypeSchema,
-  innerText: z.string().min(1).max(280),
+  // For gamechanger inners the text is optional (the modifier id carries the meaning).
+  innerText: z.string().max(280).optional().default(""),
+  modifierId: gameChangingModifierIdSchema.optional().nullable(),
   order: z.number().int().min(0).optional(),
 });
 export const updateRoulettePositionSchema = z.object({
   rule: z.string().min(1).max(280).optional(),
   flipText: z.string().max(280).optional().nullable(),
   innerType: rouletteInnerTypeSchema.optional(),
-  innerText: z.string().min(1).max(280).optional(),
+  innerText: z.string().max(280).optional(),
+  modifierId: gameChangingModifierIdSchema.optional().nullable(),
   order: z.number().int().min(0).optional(),
 });

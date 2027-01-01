@@ -95,8 +95,10 @@ model RoulettePosition {
   // Optional inverted text for the rule, used by FLIP / AUSTRALIA.
   flipText  String?
   // Inner layer kind + text, triggered on the 2nd landing.
-  innerType String   // "prompt" | "modifier" (validated in the app layer)
+  innerType String   // "prompt" | "modifier" | "gamechanger" (validated in the app layer)
   innerText String
+  // For "gamechanger" inner: which built-in modifier (left|clone|flip|swap|australia|freakyFriday).
+  modifierId String?
   order     Int      @default(0) // position order on the wheel
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

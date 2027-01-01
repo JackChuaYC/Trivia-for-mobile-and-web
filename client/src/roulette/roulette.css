@@ -491,6 +491,34 @@ button.roulette-card.selected::after {
   .roulette-result, .roulette-prompt-empty { max-width: 100%; }
 }
 
+/* ---- Player accuse panel (phone) ---- */
+.roulette-accuse {
+  width: 100%;
+  background: var(--r-cream);
+  color: var(--r-ink);
+  border: var(--r-outline);
+  border-radius: var(--r-radius);
+  box-shadow: var(--r-shadow);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.roulette-accuse-title {
+  font-family: var(--r-display);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.85rem;
+}
+.roulette-accuse-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.roulette-accuse-hint { font-size: 0.8rem; font-weight: 700; }
+.roulette-accuse-msg {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--r-maroon);
+}
+
 /* ---- Reduced motion ---- */
 @media (prefers-reduced-motion: reduce) {
   .roulette-theme *, .roulette-theme *::before, .roulette-theme *::after {

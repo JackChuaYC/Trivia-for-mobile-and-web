@@ -62,6 +62,8 @@ function segmentColors(kind: RouletteSlot["kind"]): { color: string; ink: string
       return { color: "#d94b38", ink: "#fff3dc" }; // terracotta
     case "modifier":
       return { color: "#ffcb52", ink: "#2a1a14" }; // mustard
+    case "gamechanger":
+      return { color: "#8e5bb5", ink: "#fff3dc" }; // purple — a game-changing modifier
     case "rule":
     default:
       return { color: "#4fa0b8", ink: "#2a1a14" }; // teal

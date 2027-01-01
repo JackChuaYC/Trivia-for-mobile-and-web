@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { RoulettePosition, RouletteInnerType } from "@jackpardy/shared";
+import type { RoulettePosition, RouletteInnerType, GameChangingModifierId } from "@jackpardy/shared";
 import { api, ApiError } from "../api.js";
 
 /**
@@ -16,6 +16,7 @@ export function RouletteLibrary() {
   const [flipText, setFlipText] = useState("");
   const [innerType, setInnerType] = useState<RouletteInnerType>("prompt");
   const [innerText, setInnerText] = useState("");
+  const [modifierId, setModifierId] = useState<GameChangingModifierId>("flip");
 
   async function reload() {
     try {
@@ -31,13 +32,16 @@ export function RouletteLibrary() {
 
   async function addPosition(e: React.FormEvent) {
     e.preventDefault();
-    if (!rule.trim() || !innerText.trim()) return;
+    // A game-changer inner needs only a modifier chosen; prompt/modifier need text.
+    const needsText = innerType !== "gamechanger";
+    if (!rule.trim() || (needsText && !innerText.trim())) return;
     try {
       await api.createRoulettePosition({
         rule: rule.trim(),
         flipText: flipText.trim() || null,
         innerType,
         innerText: innerText.trim(),
+        modifierId: innerType === "gamechanger" ? modifierId : null,
         order: positions.length,
       });
       setRule("");
@@ -93,7 +97,7 @@ export function RouletteLibrary() {
           </div>
           <div>
             <label>Inner layer</label>
-            <div className="row" role="group" aria-label="Inner layer type">
+            <div className="row-wrap" role="group" aria-label="Inner layer type">
               <button
                 type="button"
                 className={`btn ${innerType === "prompt" ? "" : "secondary"}`}
@@ -110,20 +114,65 @@ export function RouletteLibrary() {
               >
                 Modifier
               </button>
+              <button
+                type="button"
+                className={`btn ${innerType === "gamechanger" ? "" : "secondary"}`}
+                aria-pressed={innerType === "gamechanger"}
+                onClick={() => setInnerType("gamechanger")}
+              >
+                Game-changer
+              </button>
             </div>
           </div>
-          <div>
-            <label htmlFor="r-inner-text">
-              {innerType === "prompt" ? "Prompt (a one-off task)" : "Modifier (adverb/adjective)"}
-            </label>
-            <input
-              id="r-inner-text"
-              value={innerText}
-              onChange={(e) => setInnerText(e.target.value)}
-              placeholder={innerType === "prompt" ? "e.g. Do your best robot dance" : "e.g. loudly"}
-            />
-          </div>
-          <button className="btn" type="submit" disabled={!rule.trim() || !innerText.trim()}>
+          {innerType === "gamechanger" ? (
+            <>
+              <div>
+                <label htmlFor="r-modifier">Game-changing modifier</label>
+                <select
+                  id="r-modifier"
+                  value={modifierId}
+                  onChange={(e) => setModifierId(e.target.value as GameChangingModifierId)}
+                >
+                  <option value="flip">Flip (invert a rule)</option>
+                  <option value="clone">Clone (duplicate a rule)</option>
+                  <option value="swap">Swap (trade a rule)</option>
+                  <option value="left">Left (pass rules left)</option>
+                  <option value="australia">Australia (flip everything)</option>
+                  <option value="freakyFriday">Freaky Friday (swap rule sets)</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="r-inner-note">Note for the host (optional)</label>
+                <input
+                  id="r-inner-note"
+                  value={innerText}
+                  onChange={(e) => setInnerText(e.target.value)}
+                  placeholder="e.g. host picks the two players"
+                />
+              </div>
+              <p className="muted" style={{ fontSize: "0.8rem" }}>
+                When the wheel lands here (after the rule is taken), nothing attaches — the
+                host moderates and applies this modifier from the run controls.
+              </p>
+            </>
+          ) : (
+            <div>
+              <label htmlFor="r-inner-text">
+                {innerType === "prompt" ? "Prompt (a one-off task)" : "Modifier (adverb/adjective)"}
+              </label>
+              <input
+                id="r-inner-text"
+                value={innerText}
+                onChange={(e) => setInnerText(e.target.value)}
+                placeholder={innerType === "prompt" ? "e.g. Do your best robot dance" : "e.g. loudly"}
+              />
+            </div>
+          )}
+          <button
+            className="btn"
+            type="submit"
+            disabled={!rule.trim() || (innerType !== "gamechanger" && !innerText.trim())}
+          >
             Add position
           </button>
         </form>
@@ -140,7 +189,9 @@ export function RouletteLibrary() {
               <button className="btn danger small" onClick={() => removePosition(p.id)}>Delete</button>
             </div>
             <div className="muted" style={{ fontSize: "0.8rem" }}>
-              {p.innerType === "prompt" ? "Prompt" : "Modifier"}: {p.innerText}
+              {p.innerType === "gamechanger"
+                ? <>Game-changer: <strong>{p.modifierId}</strong>{p.innerText ? ` · ${p.innerText}` : ""}</>
+                : <>{p.innerType === "prompt" ? "Prompt" : "Modifier"}: {p.innerText}</>}
               {p.flipText && <> · Flip: {p.flipText}</>}
             </div>
           </div>

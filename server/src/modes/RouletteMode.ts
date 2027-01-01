@@ -33,6 +33,9 @@ import type {
   RouletteResult,
   RoulettePlayerView,
   RouletteInnerType,
+  RouletteEvent,
+  RouletteAccusation,
+  GameChangingModifierId,
   GoldenRuleView,
   Player,
 } from "@jackpardy/shared";
@@ -61,9 +64,21 @@ interface Slot {
   flipText: string | null;
   innerType: RouletteInnerType | null;
   innerText: string;
+  /** For a "gamechanger" inner: which built-in modifier the host should apply. */
+  modifierId: GameChangingModifierId | null;
 }
 
 type Phase = "ready" | "spinning" | "revealed" | "gameover";
+
+/** Display labels for the built-in game-changing modifiers (for results + the log). */
+const GAMECHANGER_LABELS: Record<GameChangingModifierId, string> = {
+  left: "LEFT",
+  clone: "CLONE",
+  flip: "FLIP",
+  swap: "SWAP",
+  australia: "AUSTRALIA",
+  freakyFriday: "FREAKY FRIDAY",
+};
 
 export class RouletteMode implements GameMode {
   readonly id = "roulette" as const;
@@ -83,6 +98,11 @@ export class RouletteMode implements GameMode {
   private phase: Phase = "ready";
   /** The host's display name (they name themselves; defaults to "Host"). */
   private hostName = "Host";
+  /** Activity log (most recent last), capped to the last N entries. */
+  private events: RouletteEvent[] = [];
+  private static readonly MAX_EVENTS = 40;
+  /** Player-submitted accusations awaiting host adjudication. */
+  private pendingAccusations: RouletteAccusation[] = [];
 
   // Spin result + animation target (authoritative; clients animate to it).
   private targetRotation = 0;
@@ -101,6 +121,7 @@ export class RouletteMode implements GameMode {
       flipText: p.flipText ?? null,
       innerType: p.innerType,
       innerText: p.innerText,
+      modifierId: p.modifierId ?? null,
     }));
     // The host starts with the "host" rule (the host is a card-holder too).
     this.mech.hostCards.push(makeCard("Host the show", "rule", { isHostRule: true }));
@@ -166,25 +187,39 @@ export class RouletteMode implements GameMode {
   // ---- Game-changing modifiers (host-triggered; engine executes) ----
 
   left(picks: Record<string, string | null>) {
-    return applyLeft(this.mech, picks);
+    const r = applyLeft(this.mech, picks);
+    if (r.ok) this.log("modifier", "LEFT — players passed rules to the left");
+    return r;
   }
   clone(source: HolderRef, cardId: string, target: HolderRef) {
-    return applyClone(this.mech, source, cardId, target);
+    const r = applyClone(this.mech, source, cardId, target);
+    if (r.ok) this.log("modifier", "CLONE — a rule was duplicated");
+    return r;
   }
   flip(holder: HolderRef, cardId: string) {
-    return applyFlip(this.mech, holder, cardId);
+    const r = applyFlip(this.mech, holder, cardId);
+    if (r.ok) this.log("modifier", "FLIP — a rule was inverted");
+    return r;
   }
   swap(a: HolderRef, aCardId: string, b: HolderRef, bCardId: string) {
-    return applySwap(this.mech, a, aCardId, b, bCardId);
+    const r = applySwap(this.mech, a, aCardId, b, bCardId);
+    if (r.ok) this.log("modifier", "SWAP — two cards were exchanged");
+    return r;
   }
   australia() {
-    return applyAustralia(this.mech);
+    const r = applyAustralia(this.mech);
+    if (r.ok) this.log("modifier", "AUSTRALIA — every rule flipped");
+    return r;
   }
   freakyFriday(aId: string, bId: string) {
-    return applyFreakyFriday(this.mech, aId, bId);
+    const r = applyFreakyFriday(this.mech, aId, bId);
+    if (r.ok) this.log("modifier", "FREAKY FRIDAY — two players swapped rule sets");
+    return r;
   }
   shred(holder: HolderRef, cardId: string) {
-    return shredCard(this.mech, holder, cardId);
+    const r = shredCard(this.mech, holder, cardId);
+    if (r.ok) this.log("modifier", "SHRED — a rule was destroyed");
+    return r;
   }
 
   /** Set (or clear) the Golden Rule's text directly (host authors it). */
@@ -195,6 +230,65 @@ export class RouletteMode implements GameMode {
   /** The host names themselves (shown on their board nameplate). Defaults to "Host". */
   setHostName(name: string): void {
     this.hostName = name.trim() || "Host";
+  }
+
+  /** Append an entry to the activity log (capped). */
+  private log(kind: RouletteEvent["kind"], text: string): void {
+    this.events.push({ id: crypto.randomUUID(), at: new Date().toISOString(), text, kind });
+    if (this.events.length > RouletteMode.MAX_EVENTS) {
+      this.events.splice(0, this.events.length - RouletteMode.MAX_EVENTS);
+    }
+  }
+
+  /**
+   * A player submits an accusation from their phone: accuserId says accusedId broke the
+   * rule with `ruleId` (a card on the accused, or "golden"). Snapshots the rule text and
+   * queues it for the host to adjudicate. Names are resolved by the caller (handler).
+   */
+  submitAccusation(
+    accuser: { id: string; name: string },
+    accused: { id: string; name: string },
+    ruleId: string
+  ): { ok: boolean; message?: string } {
+    if (accuser.id === accused.id) return { ok: false, message: "You can't accuse yourself." };
+    // Find the cited rule's text on the accused (their cards or the golden rule).
+    let ruleText: string | null = null;
+    if (ruleId === "golden") ruleText = this.mech.goldenRule?.text ?? null;
+    else ruleText = this.cardsFor(accused.id).find((c) => c.id === ruleId)?.text ?? null;
+    if (ruleText === null) return { ok: false, message: "That rule is no longer on that player." };
+
+    this.pendingAccusations.push({
+      id: crypto.randomUUID(),
+      accuserId: accuser.id,
+      accuserName: accuser.name,
+      accusedId: accused.id,
+      accusedName: accused.name,
+      ruleId,
+      ruleText,
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Host adjudicates a queued accusation. Scoring is fixed: VALID → +1 to the accuser;
+   * FALSE → -1 to the accuser. The accused is not scored. Returns the accuser's id +
+   * delta for the session to apply, and removes the accusation from the queue.
+   */
+  resolveAccusation(accusationId: string, valid: boolean): {
+    ok: boolean;
+    message?: string;
+    accuserId?: string;
+    delta?: number;
+  } {
+    const idx = this.pendingAccusations.findIndex((a) => a.id === accusationId);
+    if (idx === -1) return { ok: false, message: "Accusation not found" };
+    const [acc] = this.pendingAccusations.splice(idx, 1);
+    const delta = valid ? 1 : -1;
+    this.log(
+      "accusation",
+      `${acc.accuserName} accused ${acc.accusedName} of "${acc.ruleText}" — ${valid ? "VALID (+1)" : "FALSE (-1)"}`
+    );
+    return { ok: true, accuserId: acc.accuserId, delta };
   }
 
   // ---- Spin (server-authoritative) ----
@@ -263,17 +357,24 @@ export class RouletteMode implements GameMode {
       result = { slotIndex: landing.index, kind: "rule", text: landing.rule, playerId };
     } else if (landing.state === "ruleTaken") {
       // 2nd landing: inner triggers.
-      if (landing.innerType === "modifier") {
-        this.attach(spinner, makeCard(landing.innerText, "modifier"));
-      }
       landing.state = "spent";
       this.phase = "revealed";
-      result = {
-        slotIndex: landing.index,
-        kind: landing.innerType === "modifier" ? "modifier" : "prompt",
-        text: landing.innerText,
-        playerId,
-      };
+      if (landing.innerType === "modifier") {
+        // Simple text modifier → attaches as a card.
+        this.attach(spinner, makeCard(landing.innerText, "modifier"));
+        result = { slotIndex: landing.index, kind: "modifier", text: landing.innerText, playerId };
+      } else if (landing.innerType === "gamechanger") {
+        // A built-in game-changing modifier. NOTHING attaches — the host moderates and
+        // applies it via the Mechanics controls. Surface which one.
+        const label = landing.modifierId
+          ? GAMECHANGER_LABELS[landing.modifierId]
+          : "Game-changing modifier";
+        const text = landing.innerText?.trim() ? `${label} — ${landing.innerText}` : label;
+        result = { slotIndex: landing.index, kind: "gamechanger", text, playerId };
+      } else {
+        // Prompt → one-off, host-judged.
+        result = { slotIndex: landing.index, kind: "prompt", text: landing.innerText, playerId };
+      }
     } else if (this.gameEndArmed) {
       // spent + Game End armed: the exposed core ends the game.
       this.phase = "gameover";
@@ -308,6 +409,14 @@ export class RouletteMode implements GameMode {
     this.targetRotation = this.targetRotation + TURNS * 360 + forward;
     this.spinNonce += 1;
     this.result = result;
+    const who = spinner.kind === "host" ? this.hostName : "A player";
+    const outcome =
+      result.kind === "end" ? "GAME END" :
+      result.kind === "rule" ? `took rule "${result.text}"` :
+      result.kind === "modifier" ? `got modifier "${result.text}"` :
+      result.kind === "gamechanger" ? `hit ${result.text} — host to apply` :
+      `prompt "${result.text}"`;
+    this.log("spin", `${who} spun → ${outcome}`);
     // Lock the wheel after a spin (host must unlock the next player).
     this.activePlayerId = null;
 
@@ -328,21 +437,21 @@ export class RouletteMode implements GameMode {
       //   fresh     -> the RULE (teal)
       //   ruleTaken -> the INNER layer: prompt (terracotta) / modifier (mustard)
       //   spent     -> the GAME END core (maroon)
+      const innerKind: RouletteSlot["kind"] =
+        s.innerType === "modifier"
+          ? "modifier"
+          : s.innerType === "gamechanger"
+            ? "gamechanger"
+            : "prompt";
       const kind: RouletteSlot["kind"] =
-        s.state === "fresh"
-          ? "rule"
-          : s.state === "ruleTaken"
-            ? s.innerType === "modifier"
-              ? "modifier"
-              : "prompt"
-            : "end";
+        s.state === "fresh" ? "rule" : s.state === "ruleTaken" ? innerKind : "end";
 
+      const innerLabel =
+        s.innerType === "gamechanger"
+          ? (s.modifierId ? GAMECHANGER_LABELS[s.modifierId] : "Modifier")
+          : s.innerText;
       const label =
-        s.state === "fresh"
-          ? s.rule
-          : s.state === "ruleTaken"
-            ? s.innerText
-            : "GAME END";
+        s.state === "fresh" ? s.rule : s.state === "ruleTaken" ? innerLabel : "GAME END";
 
       return {
         index: s.index,
@@ -394,6 +503,9 @@ export class RouletteMode implements GameMode {
       australiaActive: this.mech.australiaActive,
       hostCards: this.mech.hostCards,
       hostName: this.hostName,
+      // The activity log + accusation queue are host-only details.
+      events: isHost ? this.events : [],
+      pendingAccusations: isHost ? this.pendingAccusations : [],
     };
   }
 }
