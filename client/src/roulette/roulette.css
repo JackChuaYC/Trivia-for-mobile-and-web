@@ -8,13 +8,13 @@
   --r-ink: #2a1a14;            /* warm dark ink for outlines/text */
   --r-cream: #fff3dc;          /* light tile / plaque fill */
   --r-white: #fffaf0;
-  --r-yellow: #e8b84b;         /* mustard */
-  --r-orange: #e07a3f;         /* burnt orange */
-  --r-red: #c2402f;            /* terracotta red */
-  --r-maroon: #6e2433;         /* deep maroon */
-  --r-teal: #4a7a8c;           /* dusty teal-blue (stage base) */
+  --r-yellow: #ffcb52;         /* brighter mustard */
+  --r-orange: #f58a45;         /* brighter burnt orange */
+  --r-red: #d94b38;            /* brighter terracotta */
+  --r-maroon: #7e2a3b;         /* deep maroon (slightly lifted) */
+  --r-teal: #4fa0b8;           /* brighter, more luminous teal base */
   --r-teal-deep: #3b6474;
-  --r-cream-2: #f3d9a8;        /* secondary warm tile */
+  --r-cream-2: #f7e0b0;        /* secondary warm tile */
   /* Back-compat aliases so existing class names keep working with the new palette. */
   --r-pink: var(--r-red);
   --r-blue: var(--r-teal);
@@ -46,7 +46,9 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: var(--r-bg);
+  /* Luminous teal: a brighter center glow over the base so the stage feels lit. */
+  background:
+    radial-gradient(ellipse at 50% 38%, #6fbcd1 0%, var(--r-teal) 52%, #3f8aa0 100%);
   padding: clamp(10px, 2vh, 24px) clamp(12px, 2vw, 32px);
   padding-top: max(clamp(10px, 2vh, 24px), env(safe-area-inset-top));
   padding-bottom: max(clamp(10px, 2vh, 24px), env(safe-area-inset-bottom));
@@ -92,9 +94,9 @@
       var(--r-orange) 22% 28%,
       var(--r-yellow) 28% 34%,
       transparent 34%);
-  opacity: 0.85;
+  opacity: 1;
 }
-/* Soft warm spotlight wash + a faint horizon band, kept subtle under content. */
+/* Warm studio spotlight glow from above — brighter, gives the stage radiance. */
 .roulette-stage::after {
   content: "";
   position: absolute;
@@ -102,8 +104,8 @@
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 50% 30%, rgba(255, 243, 220, 0.10), transparent 40%),
-    linear-gradient(180deg, transparent 58%, rgba(42, 26, 20, 0.12) 100%);
+    radial-gradient(circle at 50% 22%, rgba(255, 240, 200, 0.28), transparent 46%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08), transparent 60%);
 }
 .roulette-stage > * { position: relative; z-index: 1; }
 

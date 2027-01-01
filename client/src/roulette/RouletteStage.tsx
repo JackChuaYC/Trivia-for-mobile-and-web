@@ -17,16 +17,16 @@ import { RouletteWheel, rotationForIndex, type WheelSegment } from "./RouletteWh
 
 // Category colors per steering (homage): rule=blue, prompt=pink, modifier=yellow.
 // On the wheel itself we use the vivid studio palette; cards use the pastels.
-// Retro 70s palette (warm bands). Ink text on light tiles, cream on deep ones.
+// Retro 70s palette (brighter warm bands). Ink on light tiles, cream on deep ones.
 const DEMO_SEGMENTS: WheelSegment[] = [
-  { id: "s1", label: "Rule", color: "#e8b84b", ink: "#2a1a14" },      // mustard
-  { id: "s2", label: "Prompt", color: "#c2402f", ink: "#fff3dc" },    // terracotta
-  { id: "s3", label: "Modifier", color: "#e07a3f", ink: "#2a1a14" },  // burnt orange
-  { id: "s4", label: "Rule", color: "#4a7a8c", ink: "#fff3dc" },      // dusty teal
-  { id: "s5", label: "Prompt", color: "#f3d9a8", ink: "#2a1a14" },    // warm cream
-  { id: "s6", label: "Modifier", color: "#e8b84b", ink: "#2a1a14" },  // mustard
-  { id: "s7", label: "Rule", color: "#e07a3f", ink: "#2a1a14" },      // burnt orange
-  { id: "s8", label: "GAME END", color: "#6e2433", ink: "#fff3dc" },  // deep maroon
+  { id: "s1", label: "Rule", color: "#ffcb52", ink: "#2a1a14" },      // mustard
+  { id: "s2", label: "Prompt", color: "#d94b38", ink: "#fff3dc" },    // terracotta
+  { id: "s3", label: "Modifier", color: "#f58a45", ink: "#2a1a14" },  // burnt orange
+  { id: "s4", label: "Rule", color: "#4fa0b8", ink: "#2a1a14" },      // bright teal
+  { id: "s5", label: "Prompt", color: "#f7e0b0", ink: "#2a1a14" },    // warm cream
+  { id: "s6", label: "Modifier", color: "#ffcb52", ink: "#2a1a14" },  // mustard
+  { id: "s7", label: "Rule", color: "#f58a45", ink: "#2a1a14" },      // burnt orange
+  { id: "s8", label: "GAME END", color: "#7e2a3b", ink: "#fff3dc" },  // deep maroon
 ];
 
 interface DemoPlayer {
