@@ -146,12 +146,18 @@ export function HostRoulette({
         })}
       </div>
 
-      {/* Game End arm toggle. */}
+      {/* Game End arm toggle — a button matching the other controls. */}
       {!gameOver && (
         <div className="row-wrap" style={{ alignItems: "center" }}>
-          <label style={{ margin: 0 }}>
-            <input type="checkbox" checked={armed} onChange={toggleArm} disabled={allSpent} /> Allow Game End
-          </label>
+          <button
+            type="button"
+            className={`btn small ${armed ? "" : "secondary"}`}
+            onClick={toggleArm}
+            disabled={allSpent}
+            aria-pressed={armed}
+          >
+            {armed ? "Game End: ON" : "Game End: OFF"}
+          </button>
           <span className="muted" style={{ fontSize: "0.8rem" }}>
             {allSpent
               ? "Every position is used up — Game End is armed automatically (can't be turned off)."
