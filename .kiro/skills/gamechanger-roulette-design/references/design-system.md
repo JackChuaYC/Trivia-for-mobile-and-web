@@ -4,20 +4,22 @@
 Create a playful, brightly lit, graphic stage inspired by classic Game Changer's exuberant visual language. **These are original proposed tokens, not an assertion of official show brand values.** Prioritize bold primary/secondary color blocking, lively contrast, thick dark ink outlines, radial and diagonal shapes, and oversized theatrical type. Keep the visual vocabulary consistent across wheel, contestants, and overlays.
 
 ## Feature-scoped CSS tokens
+Current direction: a **retro-70s warm palette** (user-chosen) — dusty teal base with
+layered mustard / burnt-orange / terracotta / maroon bands and ink outlines. Original
+tokens, not official show brand values.
 ```css
 .roulette-theme {
-  --r-ink: #171327;
-  --r-cream: #fff8e9;
-  --r-white: #ffffff;
-  --r-yellow: #ffd33d;
-  --r-pink: #ff4f91;
-  --r-red: #f5474d;
-  --r-blue: #3776f6;
-  --r-cyan: #47d7e8;
-  --r-purple: #8752d8;
-  --r-green: #44c993;
-  --r-orange: #ff9346;
-  --r-bg: #4921a2;
+  --r-ink: #2a1a14;        /* warm dark ink for outlines/text */
+  --r-cream: #fff3dc;      /* light tile / plaque fill */
+  --r-white: #fffaf0;
+  --r-yellow: #e8b84b;     /* mustard */
+  --r-orange: #e07a3f;     /* burnt orange */
+  --r-red: #c2402f;        /* terracotta red */
+  --r-maroon: #6e2433;     /* deep maroon */
+  --r-teal: #4a7a8c;       /* dusty teal-blue (stage base) */
+  --r-teal-deep: #3b6474;
+  --r-cream-2: #f3d9a8;
+  --r-bg: var(--r-teal);
   --r-outline: 3px solid var(--r-ink);
   --r-shadow: 6px 7px 0 var(--r-ink);
   --r-shadow-lg: 10px 12px 0 var(--r-ink);
@@ -28,7 +30,11 @@ Create a playful, brightly lit, graphic stage inspired by classic Game Changer's
   --r-ease-stage: cubic-bezier(.22, 1, .36, 1);
 }
 ```
-Adjust the palette based on the actual UI and tested contrast; do not use pink/yellow on white for small text. Use ink text on light tiles and white text on deep purple/blue only when WCAG thresholds pass.
+Adjust the palette based on the actual UI and tested contrast. Use ink text on light
+tiles (mustard/cream) and light text only on deep tiles (maroon/deep teal) that pass
+WCAG (e.g. white on maroon ~8:1). Avoid light text on mid-tone teal for small text.
+Decorative **loop-de-loop / concentric nested-arc** motifs (from the retro reference)
+belong behind content as layered radial rings; never over readable text or the wheel.
 
 ## Stage background
 - Use an energetic purple or blue base with **large radial circles, offset color wedges, and subtle spotlights**. Keep decorative geometry behind the content.

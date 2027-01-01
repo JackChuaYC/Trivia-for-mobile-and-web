@@ -3,19 +3,25 @@
    values. Plain CSS. */
 
 .roulette-theme {
-  /* Palette (feature-local) */
-  --r-ink: #171327;
-  --r-cream: #fff8e9;
-  --r-white: #ffffff;
-  --r-yellow: #ffd33d;
-  --r-pink: #ff4f91;
-  --r-red: #f5474d;
-  --r-blue: #3776f6;
-  --r-cyan: #47d7e8;
-  --r-purple: #8752d8;
-  --r-green: #44c993;
-  --r-orange: #ff9346;
-  --r-bg: #4921a2;
+  /* Palette (feature-local) — RETRO 70s homage: warm layered bands on dusty teal,
+     with ink outlines. Original tokens, not official show brand values. */
+  --r-ink: #2a1a14;            /* warm dark ink for outlines/text */
+  --r-cream: #fff3dc;          /* light tile / plaque fill */
+  --r-white: #fffaf0;
+  --r-yellow: #e8b84b;         /* mustard */
+  --r-orange: #e07a3f;         /* burnt orange */
+  --r-red: #c2402f;            /* terracotta red */
+  --r-maroon: #6e2433;         /* deep maroon */
+  --r-teal: #4a7a8c;           /* dusty teal-blue (stage base) */
+  --r-teal-deep: #3b6474;
+  --r-cream-2: #f3d9a8;        /* secondary warm tile */
+  /* Back-compat aliases so existing class names keep working with the new palette. */
+  --r-pink: var(--r-red);
+  --r-blue: var(--r-teal);
+  --r-cyan: var(--r-yellow);
+  --r-purple: var(--r-maroon);
+  --r-green: var(--r-orange);
+  --r-bg: var(--r-teal);
 
   --r-outline: 3px solid var(--r-ink);
   --r-shadow: 6px 7px 0 var(--r-ink);
@@ -60,30 +66,44 @@
   gap: clamp(12px, 2vw, 32px);
 }
 .roulette-stage-header { flex: none; display: flex; justify-content: center; }
-/* Decorative rays + circles sit BEHIND content (pseudo-elements, no text underneath). */
+/* Loop-de-loop / concentric-arc motifs (70s warm bands) sit BEHIND content. Built
+   from layered radial-gradient rings in opposite corners — evokes the nested arcs in
+   the retro reference without any image asset. No text sits over the brightest rings. */
 .roulette-stage::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
-  background:
-    radial-gradient(circle at 15% 18%, rgba(255, 211, 61, 0.22), transparent 26%),
-    radial-gradient(circle at 85% 12%, rgba(71, 215, 232, 0.20), transparent 24%),
-    radial-gradient(circle at 80% 88%, rgba(255, 79, 145, 0.20), transparent 28%),
-    conic-gradient(from 210deg at 50% 46%,
-      rgba(255, 255, 255, 0.05) 0 12deg, transparent 12deg 24deg);
   pointer-events: none;
+  background:
+    /* top-left nested-arc loop */
+    radial-gradient(circle at -4% -6%,
+      transparent 0 8%,
+      var(--r-maroon) 8% 15%,
+      var(--r-red) 15% 22%,
+      var(--r-orange) 22% 29%,
+      var(--r-yellow) 29% 36%,
+      transparent 36%),
+    /* bottom-right nested-arc loop */
+    radial-gradient(circle at 104% 106%,
+      transparent 0 10%,
+      var(--r-maroon) 10% 16%,
+      var(--r-red) 16% 22%,
+      var(--r-orange) 22% 28%,
+      var(--r-yellow) 28% 34%,
+      transparent 34%);
+  opacity: 0.85;
 }
-/* Big offset circle motif in a corner, purely decorative. */
+/* Soft warm spotlight wash + a faint horizon band, kept subtle under content. */
 .roulette-stage::after {
   content: "";
   position: absolute;
-  width: 46vmax; height: 46vmax;
-  right: -14vmax; bottom: -16vmax;
-  border: 10px solid rgba(255, 255, 255, 0.08);
-  border-radius: 50%;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255, 243, 220, 0.10), transparent 40%),
+    linear-gradient(180deg, transparent 58%, rgba(42, 26, 20, 0.12) 100%);
 }
 .roulette-stage > * { position: relative; z-index: 1; }
 
@@ -272,7 +292,7 @@
   justify-content: center;
 }
 .roulette-nameplate {
-  background: var(--r-blue);
+  background: var(--r-maroon); /* deep maroon → white text passes WCAG */
   color: var(--r-white);
   border: var(--r-outline);
   border-radius: var(--r-radius);
@@ -316,9 +336,10 @@
   color: var(--r-ink);
   background: var(--r-cream);
 }
-.roulette-card.rule { background: #bfe0ff; }      /* pastel blue */
-.roulette-card.prompt { background: #ffcfe3; }    /* pastel pink */
-.roulette-card.modifier { background: #fff0ad; }  /* pastel yellow */
+/* Category cards — warm retro tints (still distinct per category). */
+.roulette-card.rule { background: #a9c6d0; }      /* dusty teal tint */
+.roulette-card.prompt { background: #e7b9ae; }    /* terracotta tint */
+.roulette-card.modifier { background: #f2d79a; }  /* mustard tint */
 
 /* ---- Narrow screens: the 3-column stage is a big-screen composition; on small
    widths fall back to a scrollable stack so it stays usable. The player PHONE view is

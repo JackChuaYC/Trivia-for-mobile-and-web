@@ -88,14 +88,14 @@ export function RouletteWheel({
       style={{ transform: `rotate(${rotation}deg)` }}
     >
       {/* Outer ink ring */}
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#171327" strokeWidth={3} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#2a1a14" strokeWidth={3} />
       {paths.map(({ seg, d, labelPos, labelAngle }) => (
         <g key={seg.id}>
-          <path d={d} fill={seg.color} stroke="#171327" strokeWidth={1.2} />
+          <path d={d} fill={seg.color} stroke="#2a1a14" strokeWidth={1.2} />
           <text
             x={labelPos.x}
             y={labelPos.y}
-            fill={seg.ink ?? "#171327"}
+            fill={seg.ink ?? "#2a1a14"}
             fontSize={n > 12 ? 3 : 4}
             fontWeight={800}
             textAnchor="middle"
