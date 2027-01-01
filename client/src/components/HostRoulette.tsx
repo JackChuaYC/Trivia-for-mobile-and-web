@@ -5,7 +5,7 @@ import { useSession } from "../useSession.js";
 /**
  * Host's RuLEEtte control panel (run controls). The wheel + cards live on the board
  * display; this is production-only UI: unlock one player to spin, lock all, arm the
- * Game End slot, and (host adjudication) transfer a rule card between players.
+ * Game End possibility, and (host adjudication) transfer a rule card between players.
  *
  * Scoring stays on the existing roster controls (±100 / Set…) in HostSession — the
  * host awards/deducts points manually, per the design.
@@ -26,6 +26,8 @@ export function HostRoulette({
   const activeId = game.activePlayerId;
   const gameOver = game.phase === "gameover";
   const armed = !!game.gameEndArmed;
+  // Once every position is spent, Game End is auto-armed and can't be turned off.
+  const allSpent = game.slots.length > 0 && game.slots.every((s) => s.state === "spent");
 
   async function unlock(playerId: string | null) {
     setError(null);
@@ -94,12 +96,20 @@ export function HostRoulette({
           {/* Game End arm toggle. */}
           <div className="row-wrap" style={{ alignItems: "center" }}>
             <label style={{ margin: 0 }}>
-              <input type="checkbox" checked={armed} onChange={toggleArm} /> Arm Game End
+              <input
+                type="checkbox"
+                checked={armed}
+                onChange={toggleArm}
+                disabled={allSpent}
+              />{" "}
+              Allow Game End
             </label>
             <span className="muted" style={{ fontSize: "0.8rem" }}>
-              {armed
-                ? "Game End is reachable (1 / N on every spin)."
-                : "Game End is unreachable (0%). Turn on when you're ready to allow the game to end."}
+              {allSpent
+                ? "Every position is used up — Game End is armed automatically (can't be turned off)."
+                : armed
+                  ? "Landing on a used-up position (its Game End core) will end the game."
+                  : "The game can't end yet. Turn on once some positions are used up so the wheel can land on their Game End core."}
             </span>
           </div>
         </>
