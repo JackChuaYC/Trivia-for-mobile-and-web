@@ -405,8 +405,8 @@ function GoldenRule({
       <div className="row-wrap">
         <input placeholder="Golden Rule text" value={text} onChange={(e) => setText(e.target.value)} />
         <input placeholder="Flipped version (optional)" value={flip} onChange={(e) => setFlip(e.target.value)} />
-        <button className="btn small" onClick={save} disabled={!text.trim() && !g.text}>
-          {text.trim() ? "Set" : "Update"}
+        <button className="btn small" onClick={save} disabled={!text.trim()}>
+          {g.text ? "Replace" : "Set"}
         </button>
         {g.text && (
           <button

@@ -716,8 +716,10 @@ function AccuseModal({
     >
       <div className="roulette-modal" onClick={(e) => e.stopPropagation()}>
         <div className="roulette-accuse-title">Accuse {targetName} of breaking…</div>
-        {cards.length === 0 && !golden ? (
-          <span className="roulette-accuse-hint">{targetName} has no rules to cite.</span>
+
+        {/* The accused's own rules. */}
+        {cards.length === 0 ? (
+          <span className="roulette-accuse-hint">{targetName} has no rules of their own.</span>
         ) : (
           <div className="roulette-cards">
             {cards.map((c) => (
@@ -730,13 +732,21 @@ function AccuseModal({
                 {c.text}
               </button>
             ))}
-            {golden && (
-              <button type="button" className="roulette-card rule" onClick={() => onPick("golden")}>
-                {golden} (Golden)
-              </button>
-            )}
           </div>
         )}
+
+        {/* The shared Golden Rule (applies to everyone) — clearly separated. */}
+        {golden && (
+          <>
+            <span className="roulette-accuse-hint" style={{ marginTop: 8 }}>…or the shared Golden Rule:</span>
+            <div className="roulette-cards">
+              <button type="button" className="roulette-card rule" onClick={() => onPick("golden")}>
+                ⭐ {golden}
+              </button>
+            </div>
+          </>
+        )}
+
         <button className="btn secondary small" style={{ marginTop: 10 }} onClick={onClose}>
           Cancel
         </button>
