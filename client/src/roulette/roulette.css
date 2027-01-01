@@ -319,23 +319,41 @@
    widths fall back to a scrollable stack so it stays usable. The player PHONE view is
    a separate (vertical) component, not this stage. ---- */
 @media (max-width: 860px) {
-  .roulette-stage { height: auto; min-height: 100vh; overflow: visible; }
+  .roulette-stage {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    /* Comfortable side padding on phones (plus safe-area + room for hard shadows). */
+    padding-left: max(18px, env(safe-area-inset-left));
+    padding-right: max(18px, env(safe-area-inset-right));
+  }
   .roulette-stage-row {
     grid-template-columns: 1fr;
     gap: clamp(16px, 4vh, 32px);
   }
-  .roulette-wheel-area { height: min(70vw, 380px); }
+  /* Whole wheel centered (not clipped) on the stacked layout. */
+  .roulette-wheel-area { height: min(78vw, 360px); }
   .roulette-wheel-holder {
     left: 50%;
     transform: translate(-50%, -50%);
-    width: min(84vw, 380px);
+    width: min(78vw, 360px);
   }
-  /* pointer back to the top on the stacked layout */
+  /* Hub returns to the wheel's actual center. */
+  .roulette-wheel-holder .roulette-hub {
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  /* Keep the pointer at 3 o'clock (right edge) so it matches the spin geometry
+     (POINTER_ANGLE = 90) — the wheel is whole + centered here, pointer on its right. */
   .roulette-pointer {
-    top: 0; left: 50%;
-    transform: translate(-50%, -50%) rotate(-90deg);
+    top: 50%;
+    left: auto;
+    right: -10px;
+    transform: translateY(-50%);
   }
   .roulette-contestants { height: auto; overflow: visible; }
+  /* Keep plaques/nameplates within the padded width. */
+  .roulette-result, .roulette-prompt-empty { max-width: 100%; }
 }
 
 /* ---- Reduced motion ---- */
