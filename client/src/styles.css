@@ -462,10 +462,11 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
   align-items: center;
   justify-content: center;
   text-align: center;
-  min-height: 110px;
+  min-height: 130px;
 }
-.board-cell--display .val { font-size: clamp(3rem, 7vw, 6.5rem); }
-.board-cell--display { min-height: 130px; }
+/* Chain both classes so this beats the generic ".board-cell .val" below regardless
+   of source order (equal specificity would otherwise let the later rule win). */
+.board-cell.board-cell--display .val { font-size: clamp(3rem, 7vw, 6.5rem); }
 
 .board-cell .val {
   font-family: var(--font-display);
