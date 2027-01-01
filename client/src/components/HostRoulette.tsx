@@ -225,9 +225,9 @@ function TransferRule({
   }
 
   return (
-    <details>
-      <summary className="muted" style={{ cursor: "pointer" }}>Transfer a card</summary>
-      <div className="stack" style={{ marginTop: 8 }}>
+    <div className="stack" style={{ marginTop: 4, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+      <strong>Transfer a card</strong>
+      <div className="stack" style={{ marginTop: 4 }}>
         {error && <div className="error">{error}</div>}
         {ok && <p className="muted">{ok}</p>}
 
@@ -308,6 +308,6 @@ function TransferRule({
           )}
         </div>
       </div>
-    </details>
+    </div>
   );
 }
