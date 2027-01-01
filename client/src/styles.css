@@ -199,6 +199,18 @@ label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bot
 .tab:hover { color: var(--text); }
 .tab.active { background: var(--accent-strong); color: white; box-shadow: var(--shadow-sm); }
 
+/* Sub-navigation (e.g. Jackpardy -> Question Library / Boards): a lighter, nested
+   tab bar sitting under the primary one. */
+.subtabs {
+  margin-top: calc(var(--space) * -1);
+  margin-bottom: calc(var(--space) * 3);
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.subtabs .tab { padding: calc(var(--space) * 0.75) calc(var(--space) * 1.5); font-size: 0.9rem; }
+.subtabs .tab.active { background: var(--surface-hover); color: var(--text); box-shadow: none; }
+
 /* Pills / status chips */
 .pill {
   display: inline-flex;

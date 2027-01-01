@@ -9,7 +9,9 @@ import { BoardDisplay } from "./components/BoardDisplay.js";
 import { RouletteStageDemo } from "./roulette/RouletteStage.js";
 import { RouletteLibrary } from "./components/RouletteLibrary.js";
 
-type HostTab = "library" | "boards" | "session" | "roulette";
+/** Primary host sections. "Question Library" + "Boards" are nested under Jackpardy. */
+type HostTab = "session" | "jackpardy" | "roulette";
+type JackpardyTab = "library" | "boards";
 
 /**
  * Entry router (no router library — a simple path check keeps things lean):
@@ -42,6 +44,8 @@ export default function App() {
 function HostApp() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [tab, setTab] = useState<HostTab>("session");
+  // Sub-tab within Jackpardy (Question Library / Boards).
+  const [jackpardyTab, setJackpardyTab] = useState<JackpardyTab>("library");
 
   useEffect(() => {
     if (!getToken()) {
@@ -74,19 +78,35 @@ function HostApp() {
           <button className={`tab ${tab === "session" ? "active" : ""}`} onClick={() => setTab("session")}>
             Session
           </button>
-          <button className={`tab ${tab === "library" ? "active" : ""}`} onClick={() => setTab("library")}>
-            Question Library
-          </button>
-          <button className={`tab ${tab === "boards" ? "active" : ""}`} onClick={() => setTab("boards")}>
-            Boards
+          <button className={`tab ${tab === "jackpardy" ? "active" : ""}`} onClick={() => setTab("jackpardy")}>
+            Jackpardy
           </button>
           <button className={`tab ${tab === "roulette" ? "active" : ""}`} onClick={() => setTab("roulette")}>
             RuLEEtte
           </button>
         </nav>
+
+        {/* Jackpardy sub-navigation: Question Library + Boards. */}
+        {tab === "jackpardy" && (
+          <nav className="tabs subtabs" aria-label="Jackpardy content">
+            <button
+              className={`tab ${jackpardyTab === "library" ? "active" : ""}`}
+              onClick={() => setJackpardyTab("library")}
+            >
+              Question Library
+            </button>
+            <button
+              className={`tab ${jackpardyTab === "boards" ? "active" : ""}`}
+              onClick={() => setJackpardyTab("boards")}
+            >
+              Boards
+            </button>
+          </nav>
+        )}
+
         {tab === "session" && <HostSession />}
-        {tab === "library" && <Library />}
-        {tab === "boards" && <Boards />}
+        {tab === "jackpardy" && jackpardyTab === "library" && <Library />}
+        {tab === "jackpardy" && jackpardyTab === "boards" && <Boards />}
         {tab === "roulette" && <RouletteLibrary />}
       </div>
     </>

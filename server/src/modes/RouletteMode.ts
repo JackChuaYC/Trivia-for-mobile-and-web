@@ -274,6 +274,7 @@ export class RouletteMode implements GameMode {
       id: p.id,
       name: p.name,
       canSpin: p.id === this.activePlayerId,
+      score: p.score,
       cards: this.cardsFor(p.id),
     }));
 

@@ -26,6 +26,8 @@ export interface StagePlayer {
   id: string;
   name: string;
   active: boolean;
+  /** Running score, shown on the nameplate. Omitted (e.g. demo) → no score pill. */
+  score?: number;
   cards: { id?: string; text: string; kind: "rule" | "prompt" | "modifier" }[];
 }
 
@@ -78,6 +80,7 @@ export function stagePlayersFromView(players: RoulettePlayerView[]): StagePlayer
     id: p.id,
     name: p.name,
     active: p.canSpin,
+    score: p.score,
     cards: p.cards.map((c) => ({ id: c.id, text: c.text, kind: c.kind })),
   }));
 }
@@ -153,6 +156,9 @@ export function RouletteStage({
                 <div className="np-head">
                   <span className="roulette-avatar" aria-hidden="true" />
                   <span className="roulette-name">{p.name}</span>
+                  {p.score !== undefined && (
+                    <span className="roulette-score">{p.score}</span>
+                  )}
                 </div>
                 <div className="roulette-cards">
                   {p.cards.length === 0 && <span className="roulette-card">No rules yet</span>}

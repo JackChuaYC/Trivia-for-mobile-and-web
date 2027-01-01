@@ -150,24 +150,40 @@ export function HostSession() {
           </div>
         </div>
 
-        {/* Roster + controls */}
-        <div className="card stack">
-          <h2>Players ({snap?.players.length ?? 0})</h2>
-          {started && snap?.game?.mode !== "roulette" && (
-            <p className="muted" style={{ fontSize: "0.8rem" }}>
-              Game started — players can't switch teams now, but you still can below.
-            </p>
-          )}
-          <Roster
-            players={snap?.players ?? []}
-            teams={snap?.teams ?? []}
-            hideTeams={snap?.game?.mode === "roulette"}
-            onAssign={(pid, tid) => s.assignTeam(hostToken, pid, tid)}
-            onAdjust={(pid, delta) => s.adjustScore(hostToken, pid, delta)}
-            onSet={(pid, score) => s.setScore(hostToken, pid, score)}
-            onKick={(pid) => s.kick(hostToken, pid)}
-          />
-        </div>
+        {/* Roster + controls.
+            For a LIVE RuLEEtte game the scoring/turn/card controls live in the
+            "RuLEEtte — run controls" panel below; this roster is kept as the player
+            list + Kick (away from the gameplay controls, to avoid a misclick). For
+            Jackpardy it keeps the full roster. */}
+        {(() => {
+          const liveRoulette = started && snap?.game?.mode === "roulette";
+          return (
+            <div className="card stack">
+              <h2>Players ({snap?.players.length ?? 0})</h2>
+              {started && snap?.game?.mode !== "roulette" && (
+                <p className="muted" style={{ fontSize: "0.8rem" }}>
+                  Game started — players can't switch teams now, but you still can below.
+                </p>
+              )}
+              {liveRoulette && (
+                <p className="muted" style={{ fontSize: "0.8rem" }}>
+                  Scoring, turn and cards are in the RuLEEtte run-controls below. Kick a
+                  player from here.
+                </p>
+              )}
+              <Roster
+                players={snap?.players ?? []}
+                teams={snap?.teams ?? []}
+                hideTeams={snap?.game?.mode === "roulette"}
+                kickOnly={!!liveRoulette}
+                onAssign={(pid, tid) => s.assignTeam(hostToken, pid, tid)}
+                onAdjust={(pid, delta) => s.adjustScore(hostToken, pid, delta)}
+                onSet={(pid, score) => s.setScore(hostToken, pid, score)}
+                onKick={(pid) => s.kick(hostToken, pid)}
+              />
+            </div>
+          );
+        })()}
       </div>
 
       {/* Game over: the final scoreboard with a player/team toggle. */}
@@ -264,6 +280,7 @@ function Roster({
   players,
   teams,
   hideTeams = false,
+  kickOnly = false,
   onAssign,
   onAdjust,
   onSet,
@@ -273,12 +290,21 @@ function Roster({
   teams: Team[];
   /** RuLEEtte is solo-only — hide the team assignment control. */
   hideTeams?: boolean;
+  /** Show only the player list + Kick (score/team/± controls live elsewhere, e.g. the
+   *  RuLEEtte run-controls panel). */
+  kickOnly?: boolean;
   onAssign: (playerId: string, teamId: string | null) => void;
   onAdjust: (playerId: string, delta: number) => void;
   onSet: (playerId: string, score: number) => void;
   onKick: (playerId: string) => void;
 }) {
   if (players.length === 0) return <p className="muted">No players yet.</p>;
+
+  // Kick is destructive — always confirm (guards against a misclick in either mode).
+  function confirmKick(p: Player) {
+    if (confirm(`Remove ${p.name} from the game? This can't be undone.`)) onKick(p.id);
+  }
+
   return (
     <div className="stack">
       {players.map((p) => (
@@ -288,36 +314,38 @@ function Roster({
             <span style={{ fontWeight: 600 }}>{p.name}</span>
             <span className="pill gold">{p.score} pts</span>
             <div className="spacer" />
-            <button className="btn danger small" onClick={() => onKick(p.id)}>Kick</button>
+            <button className="btn danger small" onClick={() => confirmKick(p)}>Kick</button>
           </div>
-          <div className="row-wrap" style={{ marginTop: 6 }}>
-            {!hideTeams && (
-              <>
-                <label style={{ margin: 0 }}>Team</label>
-                <select
-                  value={p.teamId ?? ""}
-                  onChange={(e) => onAssign(p.id, e.target.value || null)}
-                  style={{ width: "auto" }}
-                >
-                  <option value="">Solo</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
-              </>
-            )}
-            <button className="btn secondary small" onClick={() => onAdjust(p.id, 100)}>+100</button>
-            <button className="btn secondary small" onClick={() => onAdjust(p.id, -100)}>-100</button>
-            <button
-              className="btn secondary small"
-              onClick={() => {
-                const v = prompt(`Set ${p.name}'s score to:`, String(p.score));
-                if (v !== null && !Number.isNaN(Number(v))) onSet(p.id, Number(v));
-              }}
-            >
-              Set…
-            </button>
-          </div>
+          {!kickOnly && (
+            <div className="row-wrap" style={{ marginTop: 6 }}>
+              {!hideTeams && (
+                <>
+                  <label style={{ margin: 0 }}>Team</label>
+                  <select
+                    value={p.teamId ?? ""}
+                    onChange={(e) => onAssign(p.id, e.target.value || null)}
+                    style={{ width: "auto" }}
+                  >
+                    <option value="">Solo</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+              <button className="btn secondary small" onClick={() => onAdjust(p.id, 100)}>+100</button>
+              <button className="btn secondary small" onClick={() => onAdjust(p.id, -100)}>-100</button>
+              <button
+                className="btn secondary small"
+                onClick={() => {
+                  const v = prompt(`Set ${p.name}'s score to:`, String(p.score));
+                  if (v !== null && !Number.isNaN(Number(v))) onSet(p.id, Number(v));
+                }}
+              >
+                Set…
+              </button>
+            </div>
+          )}
         </div>
       ))}
     </div>

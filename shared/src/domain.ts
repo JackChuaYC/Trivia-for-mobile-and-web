@@ -53,12 +53,14 @@ export interface RouletteCard {
   kind: "rule" | "modifier";
 }
 
-/** A player as shown on the RuLEEtte stage (cards + turn/lock state). */
+/** A player as shown on the RuLEEtte stage (cards + turn/lock state + score). */
 export interface RoulettePlayerView {
   id: string;
   name: string;
   /** true if it's this player's turn to spin (host unlocked them). */
   canSpin: boolean;
+  /** Running score (host-adjudicated ±1s), shown on the board + phone. */
+  score: number;
   cards: RouletteCard[];
 }
 
