@@ -153,7 +153,7 @@ export function HostSession() {
         {/* Roster + controls */}
         <div className="card stack">
           <h2>Players ({snap?.players.length ?? 0})</h2>
-          {started && (
+          {started && snap?.game?.mode !== "roulette" && (
             <p className="muted" style={{ fontSize: "0.8rem" }}>
               Game started — players can't switch teams now, but you still can below.
             </p>
@@ -161,6 +161,7 @@ export function HostSession() {
           <Roster
             players={snap?.players ?? []}
             teams={snap?.teams ?? []}
+            hideTeams={snap?.game?.mode === "roulette"}
             onAssign={(pid, tid) => s.assignTeam(hostToken, pid, tid)}
             onAdjust={(pid, delta) => s.adjustScore(hostToken, pid, delta)}
             onSet={(pid, score) => s.setScore(hostToken, pid, score)}
@@ -205,8 +206,9 @@ function HostGameSetup({
       <div className="card stack">
         <h2 style={{ margin: 0 }}>RuLEEtte ready</h2>
         <p className="muted">
-          The wheel is loaded ({game.slots.length} slots incl. Game End). Press
-          “Start game” above when players are in, then unlock a player to spin.
+          The wheel is loaded ({game.slots.length} positions). Press “Start game” above
+          when players are in, then unlock a player to spin. Game End is the innermost
+          layer of each onion — reachable once a position is used up and you arm it.
         </p>
       </div>
     );
@@ -261,6 +263,7 @@ function HostScoreboard({
 function Roster({
   players,
   teams,
+  hideTeams = false,
   onAssign,
   onAdjust,
   onSet,
@@ -268,6 +271,8 @@ function Roster({
 }: {
   players: Player[];
   teams: Team[];
+  /** RuLEEtte is solo-only — hide the team assignment control. */
+  hideTeams?: boolean;
   onAssign: (playerId: string, teamId: string | null) => void;
   onAdjust: (playerId: string, delta: number) => void;
   onSet: (playerId: string, score: number) => void;
@@ -286,17 +291,21 @@ function Roster({
             <button className="btn danger small" onClick={() => onKick(p.id)}>Kick</button>
           </div>
           <div className="row-wrap" style={{ marginTop: 6 }}>
-            <label style={{ margin: 0 }}>Team</label>
-            <select
-              value={p.teamId ?? ""}
-              onChange={(e) => onAssign(p.id, e.target.value || null)}
-              style={{ width: "auto" }}
-            >
-              <option value="">Solo</option>
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
+            {!hideTeams && (
+              <>
+                <label style={{ margin: 0 }}>Team</label>
+                <select
+                  value={p.teamId ?? ""}
+                  onChange={(e) => onAssign(p.id, e.target.value || null)}
+                  style={{ width: "auto" }}
+                >
+                  <option value="">Solo</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </>
+            )}
             <button className="btn secondary small" onClick={() => onAdjust(p.id, 100)}>+100</button>
             <button className="btn secondary small" onClick={() => onAdjust(p.id, -100)}>-100</button>
             <button

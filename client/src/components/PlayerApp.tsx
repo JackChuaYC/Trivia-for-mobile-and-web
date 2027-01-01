@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Player, BuzzerState, Ack, FinalView, RouletteView } from "@jackpardy/shared";
 import { useSession } from "../useSession.js";
 import { Scoreboard } from "./Scoreboard.js";
+import { LiveRouletteStage } from "../roulette/RouletteStage.js";
 
 const PLAYER_TOKEN_KEY = "jackpardy.playerToken";
 const PLAYER_ROOM_KEY = "jackpardy.playerRoom";
@@ -190,6 +191,13 @@ function Lobby({
     byTeam.get(key)!.push(p);
   }
 
+  // RuLEEtte (started, not session-over): the themed stage + the player's SPIN button,
+  // matching the /roulette-stage look. Replaces the lobby chrome entirely (solo only —
+  // no team UI in RuLEEtte).
+  if (started && !snap.gameOver && snap.game?.mode === "roulette") {
+    return <RoulettePlayer session={session} game={snap.game} myId={myId} />;
+  }
+
   // Game over: show the final scoreboard on the phone too.
   if (snap.gameOver) {
     return (
@@ -226,11 +234,6 @@ function Lobby({
           </div>
         </div>
       </div>
-      {/* RuLEEtte: the player's cards + a SPIN button gated by their turn. */}
-      {started && snap.game?.mode === "roulette" && (
-        <RoulettePlayer session={session} game={snap.game} myId={myId} />
-      )}
-
       {started && snap.game?.phase === "clue" && snap.game.activeClue && (
         <div className="card stack" style={{ textAlign: "center" }}>
           <div className="row-wrap" style={{ justifyContent: "center" }}>
@@ -270,7 +273,7 @@ function Lobby({
           <Buzzer buzzer={snap.buzzer} myId={myId} onBuzz={() => session.buzz()} />
         )}
 
-      {!started && (
+      {!started && snap.game?.mode !== "roulette" && (
         <div className="card stack">
           <h2>Select team</h2>
           <div className="team-select">
@@ -303,22 +306,29 @@ function Lobby({
 
       <div className="card stack">
         <h2>Everyone ({snap.players.length})</h2>
-        {snap.teams.map((t) => (
-          <div key={t.id} className="stack">
-            <strong>{t.name}</strong>
-            {(byTeam.get(t.id) ?? []).map((p) => (
-              <PlayerRow key={p.id} player={p} isYou={p.id === myId} />
+        {snap.game?.mode === "roulette" ? (
+          // RuLEEtte is solo-only — flat player list, no team grouping.
+          snap.players.map((p) => <PlayerRow key={p.id} player={p} isYou={p.id === myId} />)
+        ) : (
+          <>
+            {snap.teams.map((t) => (
+              <div key={t.id} className="stack">
+                <strong>{t.name}</strong>
+                {(byTeam.get(t.id) ?? []).map((p) => (
+                  <PlayerRow key={p.id} player={p} isYou={p.id === myId} />
+                ))}
+                {(byTeam.get(t.id) ?? []).length === 0 && <span className="muted">— empty —</span>}
+              </div>
             ))}
-            {(byTeam.get(t.id) ?? []).length === 0 && <span className="muted">— empty —</span>}
-          </div>
-        ))}
-        <div className="stack">
-          <strong>Solo</strong>
-          {(byTeam.get(null) ?? []).map((p) => (
-            <PlayerRow key={p.id} player={p} isYou={p.id === myId} />
-          ))}
-          {(byTeam.get(null) ?? []).length === 0 && <span className="muted">— none —</span>}
-        </div>
+            <div className="stack">
+              <strong>Solo</strong>
+              {(byTeam.get(null) ?? []).map((p) => (
+                <PlayerRow key={p.id} player={p} isYou={p.id === myId} />
+              ))}
+              {(byTeam.get(null) ?? []).length === 0 && <span className="muted">— none —</span>}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -480,10 +490,12 @@ function FinalPlayer({
 }
 
 /**
- * RuLEEtte on the player's phone: their accumulated cards (rules + modifiers) and a
- * single large SPIN button, enabled only when the host has unlocked them (canSpin).
- * The SERVER decides the landing; the button disables on tap and while a spin is in
- * flight, and the result shows on the board (per the design, the phone is a controller).
+ * RuLEEtte on the player's phone. Renders the SAME themed stage as /roulette-stage
+ * (the small-screen layout: whole wheel + nameplate cards on the retro theme), driven
+ * by live state, with the player's SPIN button as the stage's center action.
+ *
+ * The SERVER decides the landing; the button is enabled only when the host has unlocked
+ * this player (canSpin), and disables on tap / while a spin is in flight / at game over.
  */
 function RoulettePlayer({
   session,
@@ -501,9 +513,10 @@ function RoulettePlayer({
   const canSpin = !!me?.canSpin;
   const gameOver = game.phase === "gameover";
   const spinning = game.phase === "spinning";
+  const disabled = !canSpin || busy || spinning || gameOver;
 
   async function spin() {
-    if (!canSpin || busy) return;
+    if (disabled) return;
     setBusy(true);
     setError(null);
     if (navigator.vibrate) navigator.vibrate(40);
@@ -515,62 +528,31 @@ function RoulettePlayer({
     }
   }
 
-  // Result headline (from the board's authoritative result) for quick feedback.
-  const resultText =
-    game.result && (game.phase === "revealed" || game.phase === "gameover")
-      ? game.result.kind === "end"
-        ? "GAME END"
-        : game.result.text
-      : null;
-
-  let label = "Waiting for host…";
-  if (gameOver) label = "Game over";
-  else if (canSpin && (busy || spinning)) label = "Spinning…";
+  let label = "WAITING FOR HOST";
+  if (gameOver) label = "GAME OVER";
+  else if (busy || spinning) label = "SPINNING…";
   else if (canSpin) label = "SPIN";
-  else if (spinning) label = "Spinning…";
 
-  return (
-    <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
-      <h2 style={{ margin: 0 }}>RuLEEtte</h2>
+  const action = (
+    <div className="stack" style={{ alignItems: "center", gap: 10, width: "100%" }}>
       {error && <div className="error">{error}</div>}
-
-      {resultText && (
-        <div className="row-wrap" style={{ justifyContent: "center" }}>
-          <span className="pill gold">{gameOver ? "Final spin" : "Last result"}</span>
-          <strong>{resultText}</strong>
-        </div>
-      )}
-
       <button
         type="button"
-        className={`buzzer ${canSpin && !busy && !spinning ? "live" : "waiting"}`}
+        className="roulette-action"
+        style={{ minWidth: 200, fontSize: "1.3rem" }}
         onClick={spin}
-        disabled={!canSpin || busy || spinning || gameOver}
+        disabled={disabled}
         aria-label="Spin the wheel"
       >
         {label}
       </button>
       {!canSpin && !gameOver && (
-        <p className="muted" style={{ margin: 0 }}>Watch the board — the host unlocks one spinner at a time.</p>
+        <span className="roulette-prompt-label">Host unlocks one spinner at a time</span>
       )}
-
-      {/* Your cards (rules + modifiers you've collected). */}
-      <div className="stack" style={{ width: "100%", alignItems: "flex-start" }}>
-        <strong>Your cards</strong>
-        {me && me.cards.length > 0 ? (
-          <div className="row-wrap">
-            {me.cards.map((c) => (
-              <span key={c.id} className={`pill ${c.kind === "rule" ? "gold" : ""}`}>
-                {c.text}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span className="muted">No rules yet — spin to collect them.</span>
-        )}
-      </div>
     </div>
   );
+
+  return <LiveRouletteStage view={game} action={action} />;
 }
 
 function teamName(snap: { teams: { id: string; name: string }[] }, id: string): string {

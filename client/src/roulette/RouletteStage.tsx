@@ -251,53 +251,111 @@ export function RouletteStageDemo() {
   );
 }
 
+// Must match the wheel's CSS transition duration (`transition: transform 4s`) plus a
+// small settle margin, so the result/cards reveal exactly when the wheel stops.
+const SPIN_SETTLE_MS = 4300;
+
 /**
- * Live RuLEEtte stage driven by the server snapshot's RouletteView. Animates the
- * wheel to `targetRotation` whenever `spinNonce` changes, and otherwise renders the
- * authoritative resting state (so late joiners / reconnects show the correct outcome
- * without replaying a spin).
+ * Live RuLEEtte stage driven by the server snapshot's RouletteView.
+ *
+ * The server is authoritative, but the VISIBLE state (segment peel, cards, result
+ * plaque) must only change AFTER the wheel finishes spinning — otherwise the board
+ * would reveal the outcome while the wheel is still turning. So we keep a `displayView`
+ * that lags the incoming `view` during a spin:
+ *  - A non-spin update (host unlock, card transfer, arm toggle) applies immediately.
+ *  - A spin (bumped `spinNonce`) animates the wheel to the new `targetRotation` right
+ *    away, but the rest of the display (slots/players/result) swaps in only once the
+ *    spin settles (SPIN_SETTLE_MS, or instantly under reduced motion).
+ *  - On first mount / reconnect we snap to the authoritative state with no replay.
  */
 export function LiveRouletteStage({
   view,
+  action,
 }: {
   view: import("@jackpardy/shared").RouletteView;
+  /** Optional control rendered in the center column (e.g. the player's SPIN button). */
+  action?: React.ReactNode;
 }) {
   const reduced =
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-  const segments = useMemo(() => segmentsFromSlots(view.slots), [view.slots]);
-  const players = useMemo(() => stagePlayersFromView(view.players), [view.players]);
-  const resultLabel = resultHeadline(view.result);
-
-  // Track the rotation we actually apply. On a fresh spin (spinNonce change) we animate
-  // to the authoritative targetRotation; on first mount / reconnect we snap to it.
+  // The view whose slots/players/result we actually render (lags `view` during a spin).
+  const [displayView, setDisplayView] = useState(view);
+  // The wheel rotation we apply (updates immediately on a spin so it can animate).
   const [rotation, setRotation] = useState(view.targetRotation);
+  // While true, the wheel is mid-spin and the display is held at the pre-spin state.
+  const [spinning, setSpinning] = useState(false);
+
   const lastNonce = useRef(view.spinNonce);
   const mounted = useRef(false);
+  const settleTimer = useRef<number | null>(null);
+  // Always hold the freshest view so the settle timer reveals the latest state, even
+  // if other updates arrived mid-spin.
+  const latestView = useRef(view);
+  latestView.current = view;
 
   useEffect(() => {
     if (!mounted.current) {
-      // First render: snap to the current resting rotation, no animation replay.
+      // First render: snap to the authoritative state, no animation replay.
       mounted.current = true;
       lastNonce.current = view.spinNonce;
+      setDisplayView(view);
       setRotation(view.targetRotation);
       return;
     }
+
     if (view.spinNonce !== lastNonce.current) {
+      // A fresh spin: animate the wheel now, but hold the display until it settles.
       lastNonce.current = view.spinNonce;
       setRotation(view.targetRotation);
+      if (reduced) {
+        // Reduced motion: no long spin — reveal the outcome at once.
+        setDisplayView(view);
+        setSpinning(false);
+      } else {
+        setSpinning(true);
+        if (settleTimer.current) window.clearTimeout(settleTimer.current);
+        settleTimer.current = window.setTimeout(() => {
+          setDisplayView(latestView.current);
+          setSpinning(false);
+          settleTimer.current = null;
+        }, SPIN_SETTLE_MS);
+      }
+    } else if (!spinning) {
+      // Non-spin update (unlock / transfer / arm) while the wheel is at rest: apply now.
+      setDisplayView(view);
     }
-  }, [view.spinNonce, view.targetRotation]);
+    // While a spin is in flight we hold the display; the settle timer then reveals the
+    // freshest state via latestView.
+  }, [view, reduced, spinning]);
+
+  useEffect(() => {
+    return () => {
+      if (settleTimer.current) window.clearTimeout(settleTimer.current);
+    };
+  }, []);
+
+  const segments = useMemo(() => segmentsFromSlots(displayView.slots), [displayView.slots]);
+  const players = useMemo(() => stagePlayersFromView(displayView.players), [displayView.players]);
+  // During a spin, show "spinning"; otherwise the held display's phase.
+  const phase: StagePhase = spinning ? "spinning" : displayView.phase;
+  const resultLabel = spinning ? null : resultHeadline(displayView.result);
 
   return (
     <RouletteStage
       segments={segments}
       rotation={rotation}
-      phase={view.phase}
+      phase={phase}
       resultLabel={resultLabel}
       players={players}
       reducedMotion={!!reduced}
+      action={action}
     />
   );
+}
+
+/** True while the live stage should treat itself as mid-spin (for gating a SPIN button). */
+export function isSpinningView(view: import("@jackpardy/shared").RouletteView): boolean {
+  return view.phase === "spinning";
 }

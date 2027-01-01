@@ -6,13 +6,19 @@
  * and the server-authoritative spin. GameSession still owns players/teams/scores;
  * this mode receives the player list when building its view and when spinning.
  *
- * Onion lifecycle per slot (shared/global):
+ * Onion lifecycle per slot (shared/global). Every position is a 3-layer onion;
+ * there is NO separate game-end slot — the innermost layer of every onion IS Game End:
  *   fresh  -> 1st landing: the RULE attaches to the spinning player; state -> ruleTaken
  *   ruleTaken -> 2nd landing (any player): the INNER triggers:
  *       prompt   -> one-off (host judges points separately); state -> spent
  *       modifier -> a card attaches to the landing player;   state -> spent
- *   spent  -> further landings are a dud (host re-spins)
- *   game-end slot -> ends the game (only reachable once armed)
+ *   spent  -> the Game End CORE is now exposed. Landing here:
+ *       - host has armed Game End -> the game ends.
+ *       - not armed               -> a dud (host re-spins).
+ *
+ * So the game can only end when BOTH: a slot is spent (its Game End core is revealed)
+ * AND the host has toggled Game End on. Spin probability is uniform across all slots
+ * the whole game; the arm toggle only changes what a spent-slot landing DOES.
  *
  * Game-changing modifier EFFECTS are deferred (design doc §7); a "modifier" here is a
  * simple attach-only card.
@@ -31,11 +37,10 @@ import type {
 } from "@jackpardy/shared";
 import type { GameMode } from "./GameMode.js";
 
-/** Internal per-slot state. */
+/** Internal per-slot state. Every slot is a full onion (rule / inner / Game End core). */
 interface Slot {
   index: number;
-  positionId: string | null; // null for the game-end slot
-  isGameEnd: boolean;
+  positionId: string;
   state: RoulettePositionState;
   rule: string;
   innerType: RouletteInnerType | null;
@@ -60,27 +65,17 @@ export class RouletteMode implements GameMode {
   private result: RouletteResult | null = null;
 
   constructor(positions: RoulettePosition[], opts?: { hostId?: string }) {
-    // Build the wheel: one slot per authored position (in order) + a game-end slot.
+    // Build the wheel: one slot per authored position (in order). There is no separate
+    // game-end slot — Game End is the innermost layer of every onion.
     const ordered = [...positions].sort((a, b) => a.order - b.order);
     this.slots = ordered.map((p, i) => ({
       index: i,
       positionId: p.id,
-      isGameEnd: false,
       state: "fresh" as RoulettePositionState,
       rule: p.rule,
       innerType: p.innerType,
       innerText: p.innerText,
     }));
-    // Game-end is the last slot.
-    this.slots.push({
-      index: this.slots.length,
-      positionId: null,
-      isGameEnd: true,
-      state: "fresh",
-      rule: "GAME END",
-      innerType: null,
-      innerText: "",
-    });
     // The host starts with the "host" rule (host is a player too).
     if (opts?.hostId) {
       this.cards.set(opts.hostId, [{ id: crypto.randomUUID(), text: "The Host", kind: "rule" }]);
@@ -88,11 +83,6 @@ export class RouletteMode implements GameMode {
   }
 
   // ---- Queries ----
-
-  /** Number of slots currently reachable by a spin (excludes game-end unless armed). */
-  private reachableSlots(): Slot[] {
-    return this.slots.filter((s) => !s.isGameEnd || this.gameEndArmed);
-  }
 
   private cardsFor(playerId: string): RouletteCard[] {
     let list = this.cards.get(playerId);
@@ -134,7 +124,7 @@ export class RouletteMode implements GameMode {
   // ---- Spin (server-authoritative) ----
 
   /**
-   * Resolve a spin for `playerId`. Picks a landing slot uniformly from reachable slots,
+   * Resolve a spin for `playerId`. Picks a landing slot uniformly from all slots,
    * applies the onion lifecycle, computes the animation rotation, and returns the result.
    * The caller (session) checks that playerId === activePlayerId before calling.
    */
@@ -148,15 +138,13 @@ export class RouletteMode implements GameMode {
     if (this.phase === "gameover") {
       return { ok: false, message: "Game is over", slotIndex: 0, targetRotation: this.targetRotation, spinNonce: this.spinNonce };
     }
-    const reachable = this.reachableSlots();
-    const landing = reachable[crypto.randomInt(reachable.length)];
+    // Uniform draw across ALL slots, the whole game. The Game End core only matters on
+    // a spent slot, and only when the host has armed it (handled below).
+    const landing = this.slots[crypto.randomInt(this.slots.length)];
 
     // Apply onion lifecycle + build the result.
     let result: RouletteResult;
-    if (landing.isGameEnd) {
-      this.phase = "gameover";
-      result = { slotIndex: landing.index, kind: "end", text: "GAME END", playerId };
-    } else if (landing.state === "fresh") {
+    if (landing.state === "fresh") {
       // 1st landing: rule attaches to the spinning player.
       this.cardsFor(playerId).push({ id: crypto.randomUUID(), text: landing.rule, kind: "rule" });
       landing.state = "ruleTaken";
@@ -175,8 +163,12 @@ export class RouletteMode implements GameMode {
         text: landing.innerText,
         playerId,
       };
+    } else if (this.gameEndArmed) {
+      // spent + Game End armed: the exposed core ends the game.
+      this.phase = "gameover";
+      result = { slotIndex: landing.index, kind: "end", text: "GAME END", playerId };
     } else {
-      // spent: a dud — still show where it landed.
+      // spent but Game End not armed: a dud — still show where it landed.
       this.phase = "revealed";
       result = { slotIndex: landing.index, kind: "prompt", text: "Already used — spin again", playerId };
     }
@@ -205,26 +197,37 @@ export class RouletteMode implements GameMode {
 
   view({ isHost }: { isHost: boolean }, players: Player[] = []): RouletteView {
     const slots: RouletteSlot[] = this.slots.map((s) => {
-      const revealed = s.state !== "fresh";
-      const kind: RouletteSlot["kind"] = s.isGameEnd
-        ? "end"
-        : !revealed
+      // The wheel segment peels with the onion lifecycle:
+      //   fresh     -> the RULE (teal)
+      //   ruleTaken -> the INNER layer: prompt (terracotta) / modifier (mustard)
+      //   spent     -> the GAME END core (maroon)
+      const kind: RouletteSlot["kind"] =
+        s.state === "fresh"
           ? "rule"
-          : s.innerType === "modifier"
-            ? "modifier"
-            : "prompt";
+          : s.state === "ruleTaken"
+            ? s.innerType === "modifier"
+              ? "modifier"
+              : "prompt"
+            : "end";
+
+      const label =
+        s.state === "fresh"
+          ? s.rule
+          : s.state === "ruleTaken"
+            ? s.innerText
+            : "GAME END";
+
       return {
         index: s.index,
         positionId: s.positionId,
-        isGameEnd: s.isGameEnd,
+        // "Game End" is the exposed innermost layer of a spent onion (no separate slot).
+        isGameEnd: s.state === "spent",
         state: s.state,
-        // Segment label: "GAME END", else the rule (short) — always show the rule text
-        // on the wheel so players can read the board (rules aren't secret).
-        label: s.isGameEnd ? "GAME END" : s.rule,
+        label,
         kind,
         rule: s.rule,
         // Inner text is shown once the rule is taken (or always to the host).
-        innerText: revealed || isHost ? s.innerText : undefined,
+        innerText: s.state !== "fresh" || isHost ? s.innerText : undefined,
         innerType: s.innerType ?? undefined,
       };
     });

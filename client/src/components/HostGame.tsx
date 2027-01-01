@@ -114,7 +114,7 @@ function ModePicker({
             {error && <div className="error">{error}</div>}
             <p className="muted">
               Loads the positions you authored in the <strong>RuLEEtte</strong> tab onto
-              the wheel (plus a Game End slot) and starts the game. The wheel shows on the
+              the wheel and starts the game. The wheel shows on the
               board display; players spin from their phones when you unlock them.
             </p>
             <button className="btn" onClick={startRoulette}>Start RuLEEtte</button>
